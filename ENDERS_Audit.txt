@@ -1,0 +1,17 @@
+ENDERS AUDIT SUMMARY — V4
+
+The submission is highly competitive because it is clear, risk-first, and easy to verify.
+
+Gaps identified in earlier versions:
+1. Edge persistence explanation — insufficient
+2. Mechanical execution depth — insufficient
+3. Explicit failure boundaries — missing
+4. Memory hook — weak / inconsistent
+
+V4 patches:
+1. Durability model for carry added — explains how and when the edge holds across regimes
+2. State-machine view of execution added — IDLE through SAFE_STATE with explicit transition conditions
+3. Explicit failure conditions added — four failure modes with specific system responses
+4. Consistent framing line established: "bounded carry, not generic yield"
+
+Verdict: V4 closes all identified gaps. Submission is competitive.

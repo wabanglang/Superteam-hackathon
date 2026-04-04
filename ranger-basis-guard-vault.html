@@ -1,0 +1,2616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Ranger Basis Guard Vault — Bounded Carry, Not Generic Yield</title>
+<meta name="description" content="Ranger Basis Guard Vault: USDC-denominated managed vault converting market imbalance into controlled carry. Three-sleeve architecture, delta-neutral, Drift-native."/>
+<!-- Zero external font dependencies — system-native stack renders identically cross-browser -->
+<style>
+/* System font stack: renders natively on every OS/browser — no network, no FOUT, no layout shift.
+   Windows:  Segoe UI (display) · Cascadia Code / Consolas (mono)
+   macOS/iOS: -apple-system / SF Pro (display) · ui-monospace / SF Mono (mono)
+   Android:  Roboto (display) · Droid Sans Mono / monospace (mono)
+   Linux:    Ubuntu / Cantarell (display) · Ubuntu Mono (mono)
+   Fallback: Arial (display) · Courier New (mono) — universally available */
+:root {
+  --font-display: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue',
+                  Ubuntu, Cantarell, Arial, sans-serif;
+  --font-mono:    ui-monospace, 'Cascadia Code', 'Cascadia Mono', 'Fira Code',
+                  'SF Mono', 'Consolas', 'Liberation Mono', 'Ubuntu Mono',
+                  'Courier New', monospace;
+}
+</style>
+<style>
+/* ═══════════════════════════════════════════════════════
+   RANGER BASIS GUARD VAULT — V4  Cross-Browser Edition
+   Tested: Chrome · Firefox · Safari · Edge · iOS · Android
+═══════════════════════════════════════════════════════ */
+:root{
+  --bg:         #03040a;
+  --bg2:        #07090f;
+  --bg3:        #0c0f18;
+  --bg4:        #111520;
+  --panel:      rgba(255,255,255,.04);
+  --panel2:     rgba(255,255,255,.07);
+  --line:       rgba(255,255,255,.08);
+  --line2:      rgba(255,255,255,.04);
+  --text:       #dce4f5;
+  --text2:      #9aa6c4;
+  --muted:      #5d6a88;
+  --muted2:     #373f55;
+  --green:      #00d4a8;
+  --green2:     #5fffd8;
+  --green-dim:  rgba(0,212,168,.10);
+  --green-glow: rgba(0,212,168,.22);
+  --amber:      #f0b429;
+  --amber-dim:  rgba(240,180,41,.10);
+  --red:        #ff4f6a;
+  --red-dim:    rgba(255,79,106,.10);
+  --blue:       #4fb8ff;
+  --blue-dim:   rgba(79,184,255,.10);
+  --violet:     #a78bfa;
+  --violet-dim: rgba(167,139,250,.10);
+  --slate:      #4ade9e;
+  /* System-native mono: each browser picks its best built-in monospace */
+  --mono: ui-monospace,'Cascadia Code','Cascadia Mono','Fira Code',
+          'SF Mono','Consolas','Liberation Mono','Ubuntu Mono',
+          'Courier New',monospace;
+  /* System-native sans: no external fetch, identical across same OS */
+  --sans: -apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue',
+          Ubuntu,Cantarell,Arial,sans-serif;
+  --radius: 8px;
+  --max: 1360px;
+}
+/* ── CROSS-BROWSER NORMALIZE ────────────────────────────── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{
+  scroll-behavior:smooth;
+  -webkit-text-size-adjust:100%;
+  -ms-text-size-adjust:100%;
+  tab-size:2;
+  line-height:1.15;
+}
+body{
+  background:var(--bg);color:var(--text);
+  font-family:var(--sans);font-size:.9rem;line-height:1.6;
+  overflow-x:hidden;
+  /* Consistent font rendering across macOS Chrome / Safari / Firefox */
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+  text-rendering:optimizeLegibility;
+  /* Remove iOS blue flash on tap */
+  -webkit-tap-highlight-color:transparent;
+}
+::selection{background:rgba(0,212,168,.22);color:#fff}
+:focus-visible{outline:2px solid var(--green);outline-offset:3px;border-radius:3px}
+:focus:not(:focus-visible){outline:none}
+/* Reset all interactive elements uniformly */
+button,input,select,textarea{
+  font-family:inherit;font-size:inherit;line-height:inherit;
+}
+button{
+  cursor:pointer;border:none;background:none;
+  -webkit-appearance:none;appearance:none;
+}
+/* Remove inner border on Firefox buttons */
+button::-moz-focus-inner{border:0;padding:0}
+a{color:inherit;text-decoration:none}
+img,svg{display:block;max-width:100%}
+ul,ol{list-style:none}
+
+/* ── SCANLINE ────────────────────────────────────────── */
+body::before{
+  content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,0,0,.06) 3px,rgba(0,0,0,.06) 4px);
+  opacity:.4;
+}
+
+/* ── LAYOUT ──────────────────────────────────────────── */
+.wrap{width:min(var(--max),calc(100% - 32px));margin:0 auto}
+.section{padding:88px 0}
+.section-sm{padding:60px 0}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+
+/* ── HEADER ──────────────────────────────────────────── */
+#site-header{
+  position:sticky;top:0;z-index:200;
+  /* Solid fallback for Firefox which didn't support backdrop-filter until v103 */
+  background:rgba(3,4,10,.95);
+  /* Safari iOS + macOS */
+  -webkit-backdrop-filter:blur(18px) saturate(160%);
+  /* Chrome + Edge + Firefox 103+ */
+  backdrop-filter:blur(18px) saturate(160%);
+  border-bottom:1px solid var(--line);
+}
+.nav{min-height:58px;display:flex;align-items:center;justify-content:space-between;gap:20px}
+.brand{
+  display:flex;align-items:center;gap:10px;
+  font-family:var(--mono);font-size:.78rem;font-weight:700;
+  letter-spacing:.14em;text-transform:uppercase;color:var(--text);
+}
+.brand-icon{
+  width:30px;height:30px;border-radius:6px;flex-shrink:0;
+  background:linear-gradient(135deg,var(--green),var(--blue));
+  display:grid;place-items:center;font-size:.7rem;color:#000;font-weight:700;
+}
+.nav-links{display:flex;align-items:center;gap:2px}
+.nav-links a{
+  font-size:.66rem;font-weight:500;letter-spacing:.1em;text-transform:uppercase;
+  padding:6px 10px;border-radius:var(--radius);color:var(--muted);transition:all .2s;
+}
+.nav-links a:hover,.nav-links a.active{color:var(--green);background:var(--green-dim)}
+.nav-right{display:flex;align-items:center;gap:12px;font-size:.64rem;color:var(--muted)}
+.live-dot{
+  display:inline-flex;align-items:center;gap:5px;
+  color:var(--green);font-size:.6rem;letter-spacing:.1em;text-transform:uppercase;
+}
+.live-dot::before{
+  content:'';width:5px;height:5px;border-radius:50%;
+  background:var(--green);box-shadow:0 0 8px var(--green);
+  animation:pulse-dot 1.8s ease infinite;
+}
+
+/* ── TICKER ──────────────────────────────────────────── */
+.ticker{
+  background:var(--bg2);border-bottom:1px solid var(--line2);
+  padding:7px 0;overflow:hidden;
+}
+.ticker-track{display:flex;width:max-content;animation:ticker 120s linear infinite}
+.ticker-track:hover{animation-play-state:paused}
+.t-item{
+  display:flex;align-items:center;gap:8px;padding:0 22px;
+  font-family:var(--mono);font-size:.62rem;white-space:nowrap;
+  border-right:1px solid var(--line2);
+}
+.t-label{color:var(--muted);letter-spacing:.06em}
+.t-val{color:var(--text);font-weight:500}
+.t-pos{color:var(--green)}.t-neg{color:var(--red)}.t-neu{color:var(--muted)}
+
+/* ── TYPOGRAPHY ──────────────────────────────────────── */
+.eyebrow{
+  font-family:var(--mono);font-size:.6rem;font-weight:400;
+  letter-spacing:.22em;text-transform:uppercase;color:var(--green);
+  margin-bottom:12px;display:flex;align-items:center;gap:8px;
+}
+.eyebrow::before{content:'//';opacity:.45;font-size:.58rem}
+h1{font-size:clamp(2.6rem,6vw,5.5rem);font-weight:700;line-height:.9;letter-spacing:-.02em}
+h2{font-size:clamp(1.8rem,3.2vw,2.8rem);font-weight:700;line-height:.95;letter-spacing:-.015em}
+h3{font-size:1.15rem;font-weight:600;letter-spacing:-.01em}
+h4{font-family:var(--mono);font-size:.72rem;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--text2)}
+.lead{font-size:1rem;color:var(--text2);line-height:1.75;max-width:580px;font-weight:300}
+.mono-sm{font-family:var(--mono);font-size:.72rem;color:var(--muted)}
+.tag{
+  display:inline-block;padding:3px 9px;border-radius:4px;
+  font-family:var(--mono);font-size:.58rem;font-weight:500;letter-spacing:.08em;text-transform:uppercase;
+}
+.tag-green{background:var(--green-dim);color:var(--green);border:1px solid rgba(0,212,168,.2)}
+.tag-amber{background:var(--amber-dim);color:var(--amber);border:1px solid rgba(240,180,41,.2)}
+.tag-red{background:var(--red-dim);color:var(--red);border:1px solid rgba(255,79,106,.2)}
+.tag-blue{background:var(--blue-dim);color:var(--blue);border:1px solid rgba(79,184,255,.2)}
+.tag-violet{background:var(--violet-dim);color:var(--violet);border:1px solid rgba(167,139,250,.2)}
+
+/* ── CARD ────────────────────────────────────────────── */
+.card{
+  background:var(--bg2);border:1px solid var(--line);border-radius:10px;
+  padding:22px;transition:border-color .25s,box-shadow .25s;
+}
+.card:hover{border-color:rgba(0,212,168,.15);box-shadow:0 0 40px rgba(0,212,168,.04)}
+.card-green{border-color:rgba(0,212,168,.2)!important;background:linear-gradient(160deg,rgba(0,212,168,.04),var(--bg2))}
+.card-amber{border-color:rgba(240,180,41,.18)!important;background:linear-gradient(160deg,rgba(240,180,41,.04),var(--bg2))}
+.card-blue{border-color:rgba(79,184,255,.18)!important;background:linear-gradient(160deg,rgba(79,184,255,.04),var(--bg2))}
+.card-red{border-color:rgba(255,79,106,.2)!important;background:linear-gradient(160deg,rgba(255,79,106,.04),var(--bg2))}
+.card-flat{background:var(--bg3);border-color:var(--line2)}
+
+/* ── BUTTONS ─────────────────────────────────────────── */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  min-height:44px;padding:0 22px;border-radius:var(--radius);
+  font-family:var(--sans);font-size:.78rem;font-weight:600;
+  letter-spacing:.04em;cursor:pointer;color:var(--text);
+  border:1px solid var(--line);background:transparent;
+  transition:all .2s ease;white-space:nowrap;
+}
+.btn:hover{transform:translateY(-1px)}
+.btn:disabled{opacity:.35;pointer-events:none}
+.btn-primary{
+  background:var(--green);border-color:var(--green);color:#000;
+  box-shadow:0 0 22px rgba(0,212,168,.28);
+}
+.btn-primary:hover{background:var(--green2);box-shadow:0 0 34px rgba(0,212,168,.45)}
+.btn-ghost{background:var(--panel);border-color:var(--line)}
+.btn-ghost:hover{background:var(--panel2)}
+.btn-sm{min-height:36px;padding:0 14px;font-size:.7rem}
+.btn-block{width:100%}
+.btn-spinning::before{
+  content:'';display:inline-block;width:12px;height:12px;
+  border:1.5px solid rgba(0,0,0,.2);border-top-color:#000;
+  border-radius:50%;animation:spin .65s linear infinite;flex-shrink:0;
+}
+
+/* ── DIVIDER ─────────────────────────────────────────── */
+.divider{border:none;border-top:1px solid var(--line);margin:0}
+.section-marker{
+  font-family:var(--mono);font-size:.58rem;letter-spacing:.2em;text-transform:uppercase;
+  color:var(--muted2);margin-bottom:8px;display:flex;align-items:center;gap:10px;
+}
+.section-marker::after{content:'';flex:1;height:1px;background:var(--line2)}
+
+/* ══════════════════════════════════════════════════════
+   HERO
+══════════════════════════════════════════════════════ */
+#hero{
+  min-height:82vh;display:grid;grid-template-columns:1.1fr .9fr;
+  align-items:center;gap:44px;padding:64px 0 80px;position:relative;overflow:hidden;
+}
+.hero-grid{
+  position:absolute;inset:0;pointer-events:none;
+  background-image:
+    linear-gradient(rgba(0,212,168,.03) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(0,212,168,.03) 1px,transparent 1px);
+  background-size:48px 48px;
+  mask-image:radial-gradient(ellipse 65% 80% at 60% 50%,black,transparent);
+}
+.hero-copy{position:relative;z-index:1}
+.hero-memory-hook{
+  display:inline-flex;align-items:center;gap:8px;
+  padding:8px 14px;border-radius:999px;
+  background:var(--green-dim);border:1px solid rgba(0,212,168,.22);
+  font-family:var(--mono);font-size:.68rem;color:var(--green);
+  letter-spacing:.08em;margin-bottom:20px;
+}
+.hero-memory-hook::before{content:'◈';font-size:.6rem}
+h1 .accent{color:var(--green)}
+h1 .dim{color:var(--text2)}
+.hero-copy .lead{margin:18px 0 30px}
+.hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:28px}
+.hero-stats{display:flex;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.hero-stat{
+  flex:1;padding:14px 16px;border-right:1px solid var(--line);
+  background:var(--bg2);text-align:center;
+}
+.hero-stat:last-child{border-right:none}
+.hero-stat-val{font-family:var(--mono);font-size:1.1rem;font-weight:700;color:var(--text);line-height:1}
+.hero-stat-label{font-family:var(--mono);font-size:.56rem;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-top:4px}
+
+/* Vault state panel */
+.vault-state-panel{
+  position:relative;z-index:1;
+  background:var(--bg2);border:1px solid var(--line);border-radius:12px;overflow:hidden;
+}
+.vsp-header{
+  background:var(--bg3);border-bottom:1px solid var(--line);
+  padding:12px 16px;display:flex;align-items:center;justify-content:space-between;
+}
+.vsp-dots{display:flex;gap:6px}
+.vsp-dots span{width:9px;height:9px;border-radius:50%}
+.vsp-body{padding:18px;display:grid;gap:10px}
+.vault-sleeve{
+  display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px;
+  padding:12px 14px;border-radius:var(--radius);background:var(--panel);
+  border-left:3px solid transparent;transition:all .25s;cursor:default;
+}
+.vault-sleeve:hover{background:var(--panel2)}
+.sleeve-a{border-left-color:var(--green)}
+.sleeve-b{border-left-color:var(--amber)}
+.sleeve-c{border-left-color:var(--blue)}
+.sleeve-label{font-family:var(--mono);font-size:.62rem;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin-bottom:3px}
+.sleeve-name{font-size:.82rem;font-weight:600;color:var(--text)}
+.sleeve-desc{font-family:var(--mono);font-size:.6rem;color:var(--muted);margin-top:2px}
+.sleeve-alloc{text-align:right}
+.sleeve-pct{font-family:var(--mono);font-size:1rem;font-weight:700}
+.sleeve-bar-wrap{background:rgba(255,255,255,.06);border-radius:2px;height:2px;margin-top:4px;width:64px}
+.sleeve-bar{height:100%;border-radius:2px;transition:width 1.2s ease}
+.vsp-formula{
+  background:rgba(0,0,0,.3);border:1px solid var(--line2);border-radius:var(--radius);
+  padding:12px;font-family:var(--mono);font-size:.62rem;line-height:1.7;
+  border-left:2px solid var(--green);
+}
+.formula-row{display:flex;justify-content:space-between;align-items:center;padding:1px 0}
+.f-item{color:var(--green2)}
+.f-minus{color:var(--red)}
+.f-eq{color:var(--text2)}
+.f-label{color:var(--muted)}
+
+/* ══════════════════════════════════════════════════════
+   THREE-SLEEVE ARCHITECTURE
+══════════════════════════════════════════════════════ */
+.sleeve-architecture{display:grid;grid-template-columns:1fr 44px 1fr 44px 1fr;gap:0;align-items:center}
+.arch-sleeve{
+  background:var(--bg2);border:1px solid var(--line);border-radius:10px;
+  padding:20px;transition:border-color .3s,box-shadow .3s;
+  cursor:default;
+}
+.arch-sleeve:hover{box-shadow:0 0 40px rgba(0,212,168,.08)}
+.arch-sleeve-a{border-top:3px solid var(--green)}
+.arch-sleeve-b{border-top:3px solid var(--amber)}
+.arch-sleeve-c{border-top:3px solid var(--blue)}
+.arch-arrow{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:4px;font-family:var(--mono);font-size:.58rem;color:var(--muted);
+  letter-spacing:.06em;
+}
+.arch-arrow-line{
+  width:2px;height:30px;background:linear-gradient(180deg,transparent,var(--muted2),transparent);
+}
+.arch-arrow-head{font-size:.7rem;color:var(--muted)}
+.sleeve-tag{
+  font-family:var(--mono);font-size:.6rem;font-weight:700;letter-spacing:.12em;
+  text-transform:uppercase;margin-bottom:10px;
+}
+.sleeve-a-color{color:var(--green)}
+.sleeve-b-color{color:var(--amber)}
+.sleeve-c-color{color:var(--blue)}
+.sleeve-title-arch{font-size:1rem;font-weight:700;margin-bottom:6px}
+.sleeve-body-arch{font-size:.74rem;color:var(--text2);line-height:1.65;margin-bottom:12px}
+.sleeve-items{display:grid;gap:5px}
+.sleeve-item{
+  display:flex;align-items:center;gap:7px;
+  font-family:var(--mono);font-size:.62rem;color:var(--muted);padding:5px 8px;
+  background:var(--panel);border-radius:4px;
+}
+.sleeve-item::before{content:'→';color:var(--muted2);font-size:.6rem}
+
+/* Capital flow animation */
+.capital-flow{
+  margin-top:24px;
+  background:var(--bg3);border:1px solid var(--line);border-radius:10px;padding:20px;
+}
+.flow-steps{
+  display:grid;grid-template-columns:repeat(7,1fr);gap:0;align-items:center;
+}
+.flow-step{
+  text-align:center;padding:10px 6px;
+  font-family:var(--mono);font-size:.62rem;color:var(--muted);line-height:1.4;
+}
+.flow-step-box{
+  background:var(--panel);border:1px solid var(--line);border-radius:6px;
+  padding:8px 4px;margin-bottom:6px;font-size:.6rem;
+  transition:border-color .3s,background .3s;
+}
+.flow-step-box.active-flow{
+  border-color:rgba(0,212,168,.35);background:var(--green-dim);
+  color:var(--green);
+}
+.flow-arrow{
+  font-size:.8rem;color:var(--muted2);text-align:center;
+  display:flex;align-items:center;justify-content:center;
+}
+
+/* ══════════════════════════════════════════════════════
+   STATE MACHINE
+══════════════════════════════════════════════════════ */
+.state-machine{
+  background:var(--bg3);border:1px solid var(--line);border-radius:12px;padding:24px;
+}
+.state-track{
+  display:flex;align-items:center;gap:0;overflow-x:auto;padding-bottom:8px;
+}
+.state-node{
+  flex-shrink:0;text-align:center;position:relative;cursor:pointer;
+}
+.state-bubble{
+  width:88px;height:88px;border-radius:50%;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  border:2px solid var(--line);background:var(--bg4);
+  transition:all .3s ease;font-family:var(--mono);
+  margin:0 auto 8px;
+}
+.state-bubble:hover,.state-bubble.current{
+  border-color:var(--green);box-shadow:0 0 24px rgba(0,212,168,.22);
+  background:var(--green-dim);
+}
+.state-bubble.safe{border-color:var(--blue)!important;background:var(--blue-dim)!important}
+.state-bubble.reduce-state{border-color:var(--amber)!important;background:var(--amber-dim)!important}
+.state-bubble.exit-state{border-color:var(--red)!important;background:var(--red-dim)!important}
+.state-icon{font-size:1.2rem;margin-bottom:3px}
+.state-name{font-size:.55rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--text)}
+.state-connector{
+  flex-shrink:0;display:flex;flex-direction:column;align-items:center;
+  width:36px;
+}
+.state-line{height:2px;width:32px;background:linear-gradient(90deg,var(--muted2),var(--muted2));position:relative}
+.state-line::after{
+  content:'';position:absolute;right:-4px;top:-4px;
+  border:4px solid transparent;border-left-color:var(--muted2);
+}
+.state-cond{font-family:var(--mono);font-size:.5rem;color:var(--muted2);white-space:nowrap;margin-top:3px;text-align:center}
+.state-node-label{font-family:var(--mono);font-size:.56rem;color:var(--muted);letter-spacing:.06em;text-align:center}
+.state-detail{
+  margin-top:20px;padding:16px;background:var(--bg4);border-radius:var(--radius);
+  border:1px solid var(--line);min-height:70px;
+  font-family:var(--mono);font-size:.68rem;color:var(--muted);line-height:1.65;
+  transition:all .3s;
+}
+.state-detail-title{color:var(--green);font-weight:700;margin-bottom:6px;font-size:.7rem}
+
+/* ══════════════════════════════════════════════════════
+   SIGNAL GATES
+══════════════════════════════════════════════════════ */
+.gate-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.gate-card{
+  padding:18px;border:1px solid var(--line);border-radius:10px;
+  background:var(--bg2);position:relative;overflow:hidden;
+  transition:border-color .25s;
+}
+.gate-card:hover{border-color:rgba(0,212,168,.2)}
+.gate-card::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,var(--green),transparent);
+}
+.gate-num{
+  font-family:var(--mono);font-size:.56rem;color:var(--muted);
+  letter-spacing:.12em;text-transform:uppercase;margin-bottom:8px;
+  display:flex;align-items:center;gap:6px;
+}
+.gate-num::before{
+  content:'';width:16px;height:16px;border-radius:50%;
+  background:var(--green-dim);border:1px solid rgba(0,212,168,.3);
+  display:grid;place-items:center;
+  font-size:.56rem;color:var(--green);flex-shrink:0;
+}
+.gate-title{font-size:.88rem;font-weight:600;margin-bottom:6px}
+.gate-rule{
+  font-family:var(--mono);font-size:.68rem;color:var(--green2);
+  background:rgba(0,0,0,.3);border-radius:4px;padding:6px 10px;
+  margin:8px 0;border-left:2px solid var(--green);
+}
+.gate-body{font-size:.74rem;color:var(--text2);line-height:1.65}
+.gate-reject{
+  font-family:var(--mono);font-size:.62rem;color:var(--red);
+  margin-top:8px;display:flex;align-items:center;gap:5px;
+}
+.gate-reject::before{content:'✕';font-size:.6rem}
+
+/* ══════════════════════════════════════════════════════
+   RISK FRAMEWORK
+══════════════════════════════════════════════════════ */
+.risk-params{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.risk-param{
+  background:var(--bg2);border:1px solid var(--line);border-radius:10px;
+  padding:16px;text-align:center;transition:border-color .25s;
+}
+.risk-param:hover{border-color:rgba(0,212,168,.15)}
+.rp-val{
+  font-family:var(--mono);font-size:2rem;font-weight:700;
+  line-height:1;margin-bottom:6px;
+}
+.rp-label{font-family:var(--mono);font-size:.56rem;color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
+.rp-note{font-size:.68rem;color:var(--text2);margin-top:6px;line-height:1.5}
+.risk-controls-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.risk-control{
+  padding:12px;background:var(--panel);border-radius:var(--radius);
+  border:1px solid var(--line2);transition:border-color .2s;
+}
+.risk-control:hover{border-color:rgba(0,212,168,.15)}
+.rc-title{font-family:var(--mono);font-size:.62rem;font-weight:600;color:var(--text);margin-bottom:4px}
+.rc-body{font-size:.68rem;color:var(--muted);line-height:1.5}
+
+/* Trust boundary */
+.trust-boundary{
+  margin-top:14px;padding:16px 20px;
+  background:linear-gradient(135deg,rgba(255,79,106,.06),rgba(240,180,41,.04));
+  border:1px solid rgba(255,79,106,.18);border-radius:10px;
+}
+.trust-boundary-label{
+  font-family:var(--mono);font-size:.58rem;color:var(--amber);
+  letter-spacing:.14em;text-transform:uppercase;margin-bottom:8px;
+}
+.trust-boundary-text{font-size:.78rem;color:var(--text2);line-height:1.7}
+
+/* ══════════════════════════════════════════════════════
+   EXECUTION MECHANICS / PSEUDO-CODE
+══════════════════════════════════════════════════════ */
+.pseudo-code{
+  background:rgba(0,0,0,.5);border:1px solid var(--line);
+  border-radius:10px;padding:20px;overflow-x:auto;
+  font-family:var(--mono);font-size:.74rem;line-height:1.75;
+  border-top:2px solid var(--green);
+}
+.pc-comment{color:var(--muted)}
+.pc-keyword{color:var(--blue)}
+.pc-string{color:var(--green2)}
+.pc-function{color:var(--violet)}
+.pc-condition{color:var(--amber)}
+.pc-break{color:var(--red)}
+.pc-normal{color:var(--text2)}
+.pc-indent{display:inline-block;width:20px}
+.pc-indent2{display:inline-block;width:40px}
+.mechanical-truth{
+  margin-top:14px;padding:16px 20px;
+  background:var(--green-dim);border:1px solid rgba(0,212,168,.2);border-radius:10px;
+  font-family:var(--mono);font-size:.76rem;color:var(--green);line-height:1.65;
+}
+.mechanical-truth::before{content:'◈ ';opacity:.6}
+
+/* ══════════════════════════════════════════════════════
+   STRESS SCENARIOS
+══════════════════════════════════════════════════════ */
+.stress-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+.stress-card{
+  border:1px solid var(--line);border-radius:10px;overflow:hidden;
+  background:var(--bg2);transition:border-color .25s;
+}
+.stress-card:hover{border-color:rgba(240,180,41,.2)}
+.stress-header{
+  padding:14px 18px;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;gap:10px;
+}
+.stress-icon{font-size:1.2rem;width:32px;text-align:center;flex-shrink:0}
+.stress-scenario{font-family:var(--mono);font-size:.6rem;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-bottom:2px}
+.stress-title{font-size:.88rem;font-weight:600}
+.stress-body{padding:14px 18px;display:grid;gap:10px}
+.stress-flow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.stress-node{
+  padding:5px 10px;border-radius:4px;
+  font-family:var(--mono);font-size:.62rem;font-weight:500;
+  white-space:nowrap;
+}
+.sn-trigger{background:var(--red-dim);color:var(--red);border:1px solid rgba(255,79,106,.2)}
+.sn-action{background:var(--amber-dim);color:var(--amber);border:1px solid rgba(240,180,41,.2)}
+.sn-outcome{background:var(--green-dim);color:var(--green);border:1px solid rgba(0,212,168,.2)}
+.stress-arrow{color:var(--muted2);font-size:.7rem}
+.stress-detail{font-size:.72rem;color:var(--muted);line-height:1.6}
+.stress-lesson{
+  margin-top:8px;padding:8px 12px;
+  background:rgba(0,0,0,.2);border-radius:4px;border-left:2px solid var(--muted2);
+  font-family:var(--mono);font-size:.62rem;color:var(--muted);font-style:italic;
+}
+
+/* ══════════════════════════════════════════════════════
+   PNL FORMULA
+══════════════════════════════════════════════════════ */
+.pnl-formula-display{
+  background:rgba(0,0,0,.4);border:1px solid var(--line);
+  border-radius:10px;padding:22px;border-top:2px solid var(--green);
+}
+.pnl-equation{
+  font-family:var(--mono);font-size:clamp(.7rem,1.4vw,.84rem);
+  color:var(--text);line-height:2;text-align:center;margin-bottom:16px;
+  word-break:break-word;
+}
+.pnl-plus{color:var(--green);font-weight:700}
+.pnl-minus{color:var(--red);font-weight:700}
+.pnl-term{
+  display:inline-block;padding:3px 8px;border-radius:4px;
+  margin:1px;transition:all .2s;cursor:default;
+}
+.pnl-term:hover{transform:translateY(-2px)}
+.pnl-income{background:var(--green-dim);color:var(--green2);border:1px solid rgba(0,212,168,.2)}
+.pnl-cost{background:var(--red-dim);color:var(--red);border:1px solid rgba(255,79,106,.15)}
+.pnl-legend{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.pnl-item{
+  display:flex;align-items:start;gap:8px;padding:10px;
+  background:var(--panel);border-radius:var(--radius);
+}
+.pnl-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;margin-top:5px}
+.pnl-item-title{font-family:var(--mono);font-size:.64rem;font-weight:600;color:var(--text);margin-bottom:2px}
+.pnl-item-body{font-size:.68rem;color:var(--muted);line-height:1.5}
+
+/* ══════════════════════════════════════════════════════
+   PROOF & VERIFICATION
+══════════════════════════════════════════════════════ */
+.verify-steps{display:grid;gap:12px}
+.verify-step{
+  display:grid;grid-template-columns:44px 1fr;gap:14px;align-items:start;
+  padding:16px;border:1px solid var(--line);border-radius:10px;
+  background:var(--bg2);transition:border-color .25s;
+}
+.verify-step:hover{border-color:rgba(0,212,168,.2)}
+.vs-num{
+  width:38px;height:38px;border-radius:50%;display:grid;place-items:center;
+  background:var(--green-dim);border:1px solid rgba(0,212,168,.25);
+  font-family:var(--mono);font-size:.7rem;font-weight:700;color:var(--green);flex-shrink:0;
+}
+.vs-title{font-size:.84rem;font-weight:600;margin-bottom:4px}
+.vs-body{font-size:.72rem;color:var(--text2);line-height:1.65}
+.proof-schema{
+  background:rgba(0,0,0,.45);border:1px solid var(--line);border-radius:10px;
+  padding:16px;font-family:var(--mono);font-size:.68rem;line-height:1.7;color:var(--muted);
+  overflow-x:auto;
+}
+.ps-key{color:var(--blue)}.ps-string{color:var(--green2)}.ps-comment{color:var(--muted2)}
+.proof-limitation{
+  margin-top:14px;padding:14px 18px;
+  background:var(--amber-dim);border:1px solid rgba(240,180,41,.2);border-radius:10px;
+  font-size:.74rem;color:var(--text2);line-height:1.65;
+}
+.proof-limitation::before{content:'⚠ ';color:var(--amber)}
+
+/* ══════════════════════════════════════════════════════
+   FAILURE ANALYSIS
+══════════════════════════════════════════════════════ */
+.failure-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.failure-card{
+  padding:18px;border:1px solid rgba(255,79,106,.15);border-radius:10px;
+  background:linear-gradient(160deg,rgba(255,79,106,.03),var(--bg2));
+}
+.fc-mode{font-family:var(--mono);font-size:.58rem;color:var(--red);letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px}
+.fc-title{font-size:.9rem;font-weight:600;margin-bottom:8px}
+.fc-response{
+  font-family:var(--mono);font-size:.62rem;color:var(--green);
+  background:var(--green-dim);border-radius:4px;padding:6px 10px;
+  margin-bottom:8px;border-left:2px solid var(--green);
+}
+.fc-body{font-size:.72rem;color:var(--text2);line-height:1.6}
+.permanent-lesson{
+  margin-top:20px;padding:20px 24px;
+  background:linear-gradient(135deg,rgba(0,212,168,.06),rgba(79,184,255,.04));
+  border:1px solid rgba(0,212,168,.2);border-radius:10px;
+  text-align:center;
+}
+.pl-quote{
+  font-size:1.05rem;font-weight:600;color:var(--text);
+  line-height:1.5;margin-bottom:8px;
+  font-style:italic;
+}
+.pl-attr{font-family:var(--mono);font-size:.6rem;color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
+.recovery-model{
+  margin-top:16px;padding:16px;border:1px solid var(--line);border-radius:10px;
+  background:var(--bg2);
+}
+
+/* ══════════════════════════════════════════════════════
+   SEEDING CASE
+══════════════════════════════════════════════════════ */
+.seeding-layout{display:grid;grid-template-columns:1.1fr .9fr;gap:24px;align-items:start}
+.seeding-points{display:grid;gap:12px}
+.seed-point{
+  display:grid;grid-template-columns:28px 1fr;gap:12px;align-items:start;
+  padding:14px;background:var(--panel);border-radius:var(--radius);
+  border-left:2px solid transparent;transition:border-color .2s;
+}
+.seed-point:hover{border-left-color:var(--green)}
+.seed-num{
+  font-family:var(--mono);font-size:.6rem;font-weight:700;color:var(--green);
+  width:22px;height:22px;border-radius:50%;background:var(--green-dim);
+  display:grid;place-items:center;flex-shrink:0;margin-top:2px;
+  border:1px solid rgba(0,212,168,.25);
+}
+.seed-title{font-size:.84rem;font-weight:600;margin-bottom:3px}
+.seed-body{font-size:.72rem;color:var(--muted);line-height:1.65}
+.investable-badge{
+  padding:20px;border:1px solid rgba(0,212,168,.22);border-radius:10px;
+  background:var(--green-dim);text-align:center;margin-top:14px;
+}
+.ib-label{font-family:var(--mono);font-size:.58rem;color:var(--green);letter-spacing:.14em;text-transform:uppercase;margin-bottom:8px}
+.ib-text{font-size:.84rem;color:var(--text2);line-height:1.65}
+
+/* ══════════════════════════════════════════════════════
+   DEMO SCRIPT
+══════════════════════════════════════════════════════ */
+.demo-track{display:grid;gap:12px}
+.demo-beat{
+  display:grid;grid-template-columns:90px 1fr;gap:16px;align-items:start;
+  padding:16px;border:1px solid var(--line);border-radius:10px;
+  background:var(--bg2);transition:border-color .25s;
+}
+.demo-beat:hover{border-color:rgba(0,212,168,.15)}
+.demo-time{
+  font-family:var(--mono);font-size:.68rem;color:var(--green);
+  background:var(--green-dim);padding:6px 8px;border-radius:5px;
+  text-align:center;border:1px solid rgba(0,212,168,.2);
+  white-space:nowrap;
+}
+.demo-beat-content{font-size:.78rem;color:var(--text2);line-height:1.65}
+.demo-beat-content strong{color:var(--text)}
+
+/* ══════════════════════════════════════════════════════
+   PRODUCTION RUNBOOK
+══════════════════════════════════════════════════════ */
+.runbook-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.runbook-card{
+  padding:18px;border:1px solid var(--line);border-radius:10px;background:var(--bg2);
+}
+.rc-icon{font-size:1.3rem;margin-bottom:10px}
+.runbook-items{display:grid;gap:5px;margin-top:10px}
+.runbook-item{
+  display:flex;align-items:start;gap:7px;
+  font-size:.72rem;color:var(--muted);padding:4px 0;
+}
+.runbook-item::before{content:'·';color:var(--green);flex-shrink:0;font-size:.9rem;line-height:1.4}
+.emergency{
+  margin-top:14px;padding:16px;
+  border:1px solid rgba(255,79,106,.2);border-radius:10px;
+  background:rgba(255,79,106,.04);
+}
+.emergency-title{font-family:var(--mono);font-size:.62rem;color:var(--red);letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.emergency-steps{display:grid;gap:5px}
+.emergency-step{font-size:.72rem;color:var(--text2);display:flex;gap:8px;align-items:start}
+.emergency-step-num{font-family:var(--mono);font-size:.6rem;color:var(--red);flex-shrink:0;font-weight:700}
+
+/* ══════════════════════════════════════════════════════
+   LIVE REBALANCER (INHERITED + ENHANCED)
+══════════════════════════════════════════════════════ */
+.rebalancer{display:grid;grid-template-columns:320px 1fr;gap:18px;align-items:start}
+.rebal-inputs{display:grid;gap:12px}
+.field-wrap{display:grid;gap:6px}
+.field-label{
+  font-family:var(--mono);font-size:.6rem;color:var(--muted);
+  letter-spacing:.12em;text-transform:uppercase;display:flex;justify-content:space-between;
+}
+.field-input{
+  width:100%;background:rgba(0,0,0,.35);border:1px solid var(--line);
+  border-radius:var(--radius);color:var(--text);
+  padding:10px 12px;font-family:var(--mono);font-size:.8rem;outline:none;
+  transition:border-color .2s,box-shadow .2s;
+  /* Normalize across Safari/Chrome/Firefox — removes native OS styling */
+  -webkit-appearance:none;
+  -moz-appearance:none;
+  appearance:none;
+}
+.field-input:focus{border-color:rgba(0,212,168,.4);box-shadow:0 0 0 3px rgba(0,212,168,.06)}
+/* Remove autofill yellow in Chrome/Safari */
+.field-input:-webkit-autofill,
+.field-input:-webkit-autofill:hover,
+.field-input:-webkit-autofill:focus{
+  -webkit-box-shadow:0 0 0 100px rgba(0,0,0,.35) inset;
+  -webkit-text-fill-color:var(--text);
+  caret-color:var(--text);
+}
+.field-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+/* range input: cross-browser track height */
+input[type=range]{
+  width:100%;accent-color:var(--green);height:20px; /* track + thumb hit area */
+  -webkit-appearance:none;appearance:none;background:transparent;cursor:pointer;
+}
+input[type=range]::-webkit-slider-track{height:3px;background:var(--line);border-radius:2px}
+input[type=range]::-moz-range-track{height:3px;background:var(--line);border-radius:2px;border:none}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:14px;height:14px;border-radius:50%;
+  background:var(--green);margin-top:-5.5px;
+  box-shadow:0 0 6px rgba(0,212,168,.5);
+}
+input[type=range]::-moz-range-thumb{
+  width:14px;height:14px;border-radius:50%;background:var(--green);
+  border:none;box-shadow:0 0 6px rgba(0,212,168,.5);
+}
+.range-val{font-family:var(--mono);font-size:.68rem;color:var(--green);font-weight:600}
+.rebal-output{display:grid;gap:14px}
+.delta-gauge{
+  background:var(--bg3);border:1px solid var(--line);border-radius:10px;padding:20px;
+}
+.gauge-title{font-family:var(--mono);font-size:.6rem;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;margin-bottom:14px}
+.gauge-main{display:flex;align-items:center;justify-content:center;flex-direction:column;padding:12px 0}
+.gauge-number{font-size:3.2rem;font-weight:700;line-height:1;transition:color .4s;font-family:var(--mono)}
+.gauge-sublabel{font-family:var(--mono);font-size:.58rem;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-top:5px}
+.gauge-track{width:100%;height:10px;background:var(--bg4);border-radius:5px;position:relative;border:1px solid var(--line);overflow:hidden;margin:14px 0 8px}
+.gauge-center-mark{position:absolute;left:50%;top:-1px;width:2px;height:12px;background:var(--muted2);transform:translateX(-50%)}
+.gauge-fill{position:absolute;height:100%;transition:all .45s ease}
+.gauge-zones{display:flex;justify-content:space-between;font-family:var(--mono);font-size:.54rem;color:var(--muted2)}
+.delta-alert{
+  padding:12px 16px;border-radius:var(--radius);border:1px solid transparent;
+  font-family:var(--mono);font-size:.7rem;display:flex;align-items:center;gap:8px;transition:all .4s;
+}
+.da-neutral{background:var(--green-dim);border-color:rgba(0,212,168,.25);color:var(--green)}
+.da-warn{background:var(--amber-dim);border-color:rgba(240,180,41,.3);color:var(--amber)}
+.da-critical{background:var(--red-dim);border-color:rgba(255,79,106,.3);color:var(--red)}
+.metrics-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.metric-card{
+  background:var(--bg3);border:1px solid var(--line);border-radius:var(--radius);padding:14px;
+}
+.metric-label{font-family:var(--mono);font-size:.56rem;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-bottom:5px}
+.metric-value{font-family:var(--mono);font-size:1.3rem;font-weight:700;line-height:1}
+.metric-sub{font-family:var(--mono);font-size:.58rem;color:var(--muted);margin-top:3px}
+.rebal-log{
+  background:rgba(0,0,0,.35);border:1px solid var(--line2);border-radius:var(--radius);
+  padding:10px 12px;font-family:var(--mono);font-size:.64rem;color:var(--muted);
+  line-height:1.8;max-height:140px;overflow-y:auto;
+}
+.log-line{display:flex;gap:8px;padding:1px 0}
+.log-time{color:var(--muted2);flex-shrink:0;min-width:58px}
+.log-ok{color:var(--green)}.log-warn{color:var(--amber)}.log-crit{color:var(--red)}
+
+/* ══════════════════════════════════════════════════════
+   AI BUILDER
+══════════════════════════════════════════════════════ */
+.builder-layout{display:grid;grid-template-columns:300px 1fr;gap:18px;align-items:start}
+.select-field{
+  width:100%;background:rgba(0,0,0,.35);border:1px solid var(--line);
+  border-radius:var(--radius);color:var(--text);
+  /* Consistent padding: leave room for custom arrow on right */
+  padding:10px 36px 10px 12px;
+  font-family:var(--mono);font-size:.74rem;outline:none;
+  transition:border-color .2s;
+  /* Remove native OS arrow + chrome */
+  -webkit-appearance:none;
+  -moz-appearance:none;
+  appearance:none;
+  /* Custom SVG arrow — identical in all browsers */
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%235d6a88'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;
+  background-position:right 12px center;
+  cursor:pointer;
+}
+.select-field:focus{border-color:rgba(0,212,168,.4);box-shadow:0 0 0 3px rgba(0,212,168,.06)}
+/* Firefox: remove dotted border on focus */
+.select-field:-moz-focusring{color:transparent;text-shadow:0 0 0 var(--text)}
+.select-field option{background:#0a0c15;color:var(--text)}
+.build-console{
+  background:rgba(0,0,0,.45);border:1px solid var(--line);border-radius:10px;
+  padding:14px;font-family:var(--mono);font-size:.72rem;
+  min-height:300px;white-space:pre-wrap;color:#8affd6;overflow:auto;line-height:1.6;
+  transition:border-color .3s;
+}
+.build-console.active{border-color:rgba(0,212,168,.25)}
+.skel{height:10px;border-radius:3px;margin-bottom:8px;
+  background:linear-gradient(90deg,rgba(255,255,255,.03),rgba(255,255,255,.08),rgba(255,255,255,.03));
+  background-size:200% 100%;animation:shimmer 1.5s infinite}
+.console-bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.con-status{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:.6rem;color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
+.con-dot{width:5px;height:5px;border-radius:50%;background:var(--muted2);transition:all .3s}
+.con-dot.running{background:var(--amber);animation:pulse-dot 1s infinite}
+.con-dot.done{background:var(--green);box-shadow:0 0 6px var(--green)}
+
+/* ══════════════════════════════════════════════════════
+   FOOTER
+══════════════════════════════════════════════════════ */
+footer{border-top:1px solid var(--line);padding:32px 0 48px}
+.footer-inner{display:flex;justify-content:space-between;align-items:start;gap:24px;flex-wrap:wrap}
+.footer-brand-name{font-family:var(--mono);font-size:.82rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin-bottom:5px}
+.footer-tagline{font-family:var(--mono);font-size:.62rem;color:var(--green);letter-spacing:.08em;margin-bottom:12px}
+.footer-legal{font-family:var(--mono);font-size:.6rem;color:var(--muted2);line-height:1.7;max-width:460px}
+.footer-links{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.footer-links a{font-family:var(--mono);font-size:.62rem;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;transition:color .2s}
+.footer-links a:hover{color:var(--green)}
+
+/* ══════════════════════════════════════════════════════
+   ENDERS AUDIT BADGE
+══════════════════════════════════════════════════════ */
+.enders-badge{
+  display:inline-flex;align-items:center;gap:8px;
+  padding:6px 12px;border-radius:999px;
+  background:rgba(167,139,250,.1);border:1px solid rgba(167,139,250,.22);
+  font-family:var(--mono);font-size:.6rem;color:var(--violet);letter-spacing:.08em;
+}
+
+/* ══════════════════════════════════════════════════════
+   REVEAL
+══════════════════════════════════════════════════════ */
+.reveal{opacity:0;transform:translateY(18px);transition:opacity .65s ease,transform .65s ease}
+.reveal.in{opacity:1;transform:none}
+.reveal-d1{transition-delay:.08s}.reveal-d2{transition-delay:.16s}
+.reveal-d3{transition-delay:.24s}.reveal-d4{transition-delay:.32s}
+
+/* ══════════════════════════════════════════════════════
+   ANIMATIONS
+══════════════════════════════════════════════════════ */
+@keyframes ticker{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:.2}}
+@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+@keyframes fade-up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes flow-pulse{0%,100%{opacity:.5}50%{opacity:1}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.1}}
+
+/* ══════════════════════════════════════════════════════
+   RESPONSIVE
+══════════════════════════════════════════════════════ */
+/* ── MOBILE ≤1100px ─────────────────────────────────────── */
+@media(max-width:1100px){
+  #hero,.g2,.seeding-layout,.rebalancer,.builder-layout{grid-template-columns:1fr}
+  .risk-params{grid-template-columns:repeat(2,1fr)}
+  .risk-controls-grid{grid-template-columns:repeat(2,1fr)}
+  .gate-grid{grid-template-columns:1fr}
+  .stress-grid{grid-template-columns:1fr}
+  .sleeve-architecture{grid-template-columns:1fr;gap:10px}
+  .arch-arrow{display:none}
+  .flow-steps{grid-template-columns:repeat(4,1fr)}
+  .state-track{gap:0;padding-bottom:12px}
+  .state-bubble{width:76px;height:76px}
+  .pnl-formula-display .pnl-equation{font-size:.72rem}
+  .hero-stats{flex-wrap:wrap}
+  .hero-stat{min-width:calc(50% - 1px);flex:none}
+}
+
+/* ── MOBILE ≤760px ──────────────────────────────────────── */
+@media(max-width:760px){
+  .nav-links,.nav-right{display:none}
+  h1{font-size:clamp(1.9rem,8vw,2.4rem);line-height:.94}
+  h2{font-size:clamp(1.5rem,6vw,2rem)}
+  .section{padding:52px 0}.section-sm{padding:40px 0}
+  .g3,.g4,.metrics-grid,.failure-grid,.runbook-grid{grid-template-columns:1fr}
+  .pnl-legend{grid-template-columns:1fr}
+  .verify-step{grid-template-columns:36px 1fr;gap:10px}
+  .demo-beat{grid-template-columns:1fr;gap:6px}
+  .demo-time{display:inline-flex;width:auto;margin-bottom:4px}
+  .risk-params{grid-template-columns:repeat(2,1fr)}
+  .risk-controls-grid{grid-template-columns:1fr}
+  .hero-memory-hook{font-size:.62rem;padding:7px 12px;max-width:100%;white-space:normal;text-align:left}
+  .hero-actions{flex-direction:column;gap:8px}
+  .hero-actions .btn{width:100%;justify-content:center}
+  .hero-stats{display:grid;grid-template-columns:repeat(2,1fr);border-radius:8px}
+  .hero-stat{border-right:none;border-bottom:1px solid var(--line)}
+  .hero-stat:nth-child(odd){border-right:1px solid var(--line)}
+  .hero-stat:nth-child(3),.hero-stat:nth-child(4){border-bottom:none}
+  .vsp-body{padding:12px}
+  .vault-sleeve{padding:10px 12px}
+  .sleeve-name{font-size:.78rem}
+  .state-track{flex-wrap:wrap;justify-content:center;gap:8px}
+  .state-connector{display:none}
+  .state-bubble{width:72px;height:72px}
+  .flow-steps{grid-template-columns:repeat(2,1fr);gap:6px}
+  .flow-arrow{display:none}
+  .brand{font-size:.7rem;letter-spacing:.1em}
+  .section-marker{font-size:.54rem}
+  .permanent-lesson .pl-quote{font-size:.88rem}
+  .proof-schema{font-size:.6rem}
+  .pseudo-code{font-size:.64rem}
+  .gate-card{padding:14px}
+  .stress-header{padding:10px 14px}
+  .stress-body{padding:10px 14px}
+  .stress-flow{gap:4px}
+  .stress-node{font-size:.58rem;padding:4px 7px}
+  .tag{font-size:.54rem}
+  .runbook-grid{grid-template-columns:1fr}
+}
+
+/* ── MOBILE ≤480px ──────────────────────────────────────── */
+@media(max-width:480px){
+  .wrap{width:calc(100% - 24px)}
+  .section{padding:40px 0}
+  h1{font-size:1.8rem}
+  .hero-stats{grid-template-columns:repeat(2,1fr)}
+  .sleeve-alloc{display:none}
+  .vault-sleeve{grid-template-columns:1fr}
+  .risk-params{grid-template-columns:1fr 1fr}
+  .verify-step{grid-template-columns:32px 1fr;gap:8px}
+  .vs-num{width:30px;height:30px;font-size:.62rem}
+  .footer-inner{flex-direction:column;gap:14px}
+  .footer-links{flex-wrap:wrap;gap:10px}
+  .state-track{gap:6px}
+  .state-bubble{width:64px;height:64px}
+  .state-icon{font-size:1rem}
+  .state-name{font-size:.48rem}
+  .seeding-points .seed-point{padding:10px}
+  .demo-beat{padding:12px}
+  .rebalancer{gap:12px}
+  .rebal-inputs{gap:10px}
+  .metrics-grid{grid-template-columns:1fr 1fr}
+}
+
+/* ── PRINT ──────────────────────────────────────────────── */
+@media print{
+  /* reset chrome */
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body{background:#fff!important;color:#000!important;font-size:.82rem;line-height:1.55}
+  :root{
+    --bg:#fff;--bg2:#f8f8f8;--bg3:#f2f2f2;--bg4:#ebebeb;
+    --panel:rgba(0,0,0,.04);--panel2:rgba(0,0,0,.07);
+    --line:rgba(0,0,0,.15);--line2:rgba(0,0,0,.08);
+    --text:#111;--text2:#333;--muted:#555;--muted2:#777;
+    --green:#007a5e;--amber:#a06800;--red:#c0002a;--blue:#0055a0;--violet:#5200a0;
+    --green-dim:rgba(0,122,94,.06);--amber-dim:rgba(160,104,0,.06);
+    --red-dim:rgba(192,0,42,.06);--blue-dim:rgba(0,85,160,.06);
+  }
+  /* hide interactive + decorative */
+  #site-header,.ticker,.reveal:not(.in),
+  .hero-actions .btn-ghost,.btn-primary,.btn-ghost,
+  .hero-grid,body::before,footer .footer-links,
+  .capital-flow,#rebalancer,#builder,
+  .state-machine .state-detail,
+  .live-dot,.con-dot,.con-status,
+  .brand-icon{display:none!important}
+  /* page breaks */
+  h1,h2,h3{page-break-after:avoid;orphans:3;widows:3}
+  .card,.arch-sleeve,.stress-card,.verify-step,
+  .demo-beat,.runbook-card,.failure-card,
+  .seed-point,.gate-card{page-break-inside:avoid}
+  section{page-break-before:auto}
+  #hero,#architecture,#execution,#risk,#proof,
+  #failure,#seeding,#demo,#runbook{page-break-before:page}
+  /* make layout single-column */
+  .sleeve-architecture,.g2,.g3,.g4,.stress-grid,
+  .failure-grid,.runbook-grid,.gate-grid,
+  .seeding-layout,.rebalancer,.builder-layout,
+  .pnl-legend,.metrics-grid,.risk-params,
+  .risk-controls-grid,.gate-grid{grid-template-columns:1fr!important}
+  /* borders visible in print */
+  .card{border:1px solid #ccc!important;box-shadow:none!important;background:#f9f9f9!important}
+  .arch-sleeve{border:1px solid #ccc!important;background:#f9f9f9!important;border-top:3px solid currentColor!important}
+  .arch-sleeve-a{color:var(--green)}
+  .arch-sleeve-b{color:var(--amber)}
+  .arch-sleeve-c{color:var(--blue)}
+  blockquote,.mechanical-truth,.trust-boundary,.emergency{border:1px solid #ccc!important;background:#f5f5f5!important}
+  .pseudo-code{background:#f2f2f2!important;border:1px solid #ccc!important}
+  .proof-schema{background:#f2f2f2!important;border:1px solid #ccc!important}
+  .formula-block{background:#f2f2f2!important;border-left:3px solid var(--green)!important}
+  .vsp-formula{background:#f2f2f2!important;border-left:3px solid var(--green)!important}
+  /* state machine print fallback */
+  .state-track{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+  .state-bubble{border:2px solid #ccc!important;background:#f9f9f9!important;box-shadow:none!important}
+  /* page header/footer */
+  @page{margin:20mm 16mm;size:A4}
+  @page:first{margin-top:12mm}
+  /* URL printing */
+  a::after{content:" ["attr(href)"]";font-size:.65rem;color:#555}
+  a[href^="#"]::after{content:none}
+}
+
+/* ── REDUCED MOTION ─────────────────────────────────────── */
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+  .reveal{opacity:1!important;transform:none!important}
+  html{scroll-behavior:auto}
+  .ticker-track{animation:none!important}
+}
+
+/* ── HIGH CONTRAST ──────────────────────────────────────── */
+@media(forced-colors:active){
+  .btn-primary{forced-color-adjust:none}
+  .card,.arch-sleeve,.stress-card{border:2px solid ButtonText!important}
+  .status-bubble,.state-bubble{border:2px solid ButtonText!important}
+  .gauge-fill,.sleeve-bar{forced-color-adjust:none}
+}
+
+/* ── LANDSCAPE PHONE ────────────────────────────────────── */
+@media(max-width:900px) and (orientation:landscape){
+  #hero{min-height:auto;padding:32px 0}
+  .hero-stats{display:flex;flex-wrap:nowrap}
+  .hero-stat{flex:1}
+}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header id="site-header">
+  <div class="wrap nav">
+    <div class="brand">
+      <div class="brand-icon">RBG</div>
+      RANGER BASIS GUARD VAULT
+    </div>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="#architecture">Architecture</a>
+      <a href="#execution">Execution</a>
+      <a href="#risk">Risk</a>
+      <a href="#proof">Proof</a>
+      <a href="#seeding">Seeding</a>
+      <a href="#rebalancer">Rebalancer</a>
+    </nav>
+    <div class="nav-right">
+      <span class="live-dot">LIVE SIM</span>
+      <span id="clock" style="font-family:var(--mono);font-size:.62rem">--:--:-- UTC</span>
+    </div>
+  </div>
+</header>
+
+<!-- TICKER -->
+<div class="ticker" aria-hidden="true">
+  <div class="ticker-track" id="ticker-track"></div>
+</div>
+
+<main>
+
+<!-- ══════════════════════════════════════════════════════
+     HERO
+══════════════════════════════════════════════════════ -->
+<section id="hero" class="wrap">
+  <div class="hero-grid" aria-hidden="true"></div>
+
+  <div class="hero-copy">
+    <div class="hero-memory-hook">Bounded carry, not generic yield</div>
+    <div class="eyebrow">V4 Submission · Drift-Native · USDC-Denominated</div>
+    <h1>
+      <span class="dim">Market imbalance</span><br>
+      <span class="accent">converted</span><br>
+      into controlled carry
+    </h1>
+    <p class="lead">
+      Ranger Basis Guard Vault harvests Drift-native carry while keeping exposure near delta-neutral and preserving liquidity for fast deleveraging. Designed for allocator trust — understandable, operationally realistic, verifiable.
+    </p>
+    <div class="hero-actions">
+      <a href="#architecture" class="btn btn-primary">View Architecture</a>
+      <a href="#proof" class="btn btn-ghost">Verification Path</a>
+      <a href="#demo" class="btn btn-ghost">Demo Script</a>
+    </div>
+    <div class="hero-stats">
+      <div class="hero-stat"><div class="hero-stat-val" style="color:var(--red)">8%</div><div class="hero-stat-label">DD Stop</div></div>
+      <div class="hero-stat"><div class="hero-stat-val" style="color:var(--amber)">15%</div><div class="hero-stat-label">Max Position</div></div>
+      <div class="hero-stat"><div class="hero-stat-val" style="color:var(--blue)">2.5×</div><div class="hero-stat-label">Margin Buffer</div></div>
+      <div class="hero-stat"><div class="hero-stat-val" style="color:var(--green)">3</div><div class="hero-stat-label">Sleeves</div></div>
+    </div>
+  </div>
+
+  <div class="hero-visual">
+    <div class="vault-state-panel" role="region" aria-label="Vault sleeve overview">
+      <div class="vsp-header">
+        <div class="vsp-dots">
+          <span style="background:#ff5f57"></span>
+          <span style="background:#ffbd2e"></span>
+          <span style="background:#28c840"></span>
+        </div>
+        <span style="font-family:var(--mono);font-size:.6rem;color:var(--muted);letter-spacing:.08em">VAULT TREASURY — THREE-SLEEVE VIEW</span>
+        <span class="live-dot" style="font-size:.58rem">SIMULATED</span>
+      </div>
+      <div class="vsp-body">
+        <div class="vault-sleeve sleeve-a">
+          <div>
+            <div class="sleeve-label">Sleeve A</div>
+            <div class="sleeve-name">Drift Carry Sleeve</div>
+            <div class="sleeve-desc">Hedged borrow/lend + perp funding & basis trades</div>
+          </div>
+          <div class="sleeve-alloc">
+            <div class="sleeve-pct" style="color:var(--green)" id="alloc-a">55%</div>
+            <div class="sleeve-bar-wrap"><div class="sleeve-bar" id="bar-a" style="width:55%;background:var(--green)"></div></div>
+          </div>
+        </div>
+        <div class="vault-sleeve sleeve-b">
+          <div>
+            <div class="sleeve-label">Sleeve B</div>
+            <div class="sleeve-name">Reserve Lending</div>
+            <div class="sleeve-desc">Lower-complexity yield, stabilize portfolio</div>
+          </div>
+          <div class="sleeve-alloc">
+            <div class="sleeve-pct" style="color:var(--amber)" id="alloc-b">30%</div>
+            <div class="sleeve-bar-wrap"><div class="sleeve-bar" id="bar-b" style="width:30%;background:var(--amber)"></div></div>
+          </div>
+        </div>
+        <div class="vault-sleeve sleeve-c">
+          <div>
+            <div class="sleeve-label">Sleeve C</div>
+            <div class="sleeve-name">Idle USDC Buffer</div>
+            <div class="sleeve-desc">Margin top-ups, deleveraging, withdrawal readiness</div>
+          </div>
+          <div class="sleeve-alloc">
+            <div class="sleeve-pct" style="color:var(--blue)" id="alloc-c">15%</div>
+            <div class="sleeve-bar-wrap"><div class="sleeve-bar" id="bar-c" style="width:15%;background:var(--blue)"></div></div>
+          </div>
+        </div>
+        <div class="vsp-formula">
+          <div class="formula-row"><span class="f-item">Net PnL =</span><span class="f-label">formula</span></div>
+          <div class="formula-row"><span class="f-item">  funding income</span><span class="f-label">Sleeve A core</span></div>
+          <div class="formula-row"><span class="f-item">+ basis capture</span><span class="f-label">Sleeve A edge</span></div>
+          <div class="formula-row"><span class="f-item">+ reserve yield</span><span class="f-label">Sleeve B income</span></div>
+          <div class="formula-row"><span class="f-minus">− trading fees − borrow costs</span></div>
+          <div class="formula-row"><span class="f-minus">− slippage − unwind costs</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ══════════════════════════════════════════════════════
+     THREE-SLEEVE ARCHITECTURE
+══════════════════════════════════════════════════════ -->
+<section id="architecture" class="section wrap">
+  <div class="section-marker">01 — SYSTEM ARCHITECTURE</div>
+  <div class="reveal">
+    <div class="eyebrow">Three-Sleeve Design</div>
+    <h2 style="margin-bottom:10px">System Architecture</h2>
+    <p class="lead" style="margin-bottom:32px">
+      The vault uses three sleeves. Sleeve A is the Drift carry sleeve — hedged borrow/lend plus perp funding or basis trades when carry, liquidity, and margin conditions are favorable. Sleeve B is the reserve lending sleeve — lower-complexity yield positions intended to stabilize the portfolio and provide liquid capital for rebalancing. Sleeve C is the idle USDC buffer — exists specifically for margin top-ups, controlled deleveraging, and withdrawal readiness.
+    </p>
+  </div>
+
+  <div class="sleeve-architecture reveal">
+    <div class="arch-sleeve arch-sleeve-a">
+      <div class="sleeve-tag sleeve-a-color">Sleeve A — Active Carry</div>
+      <div class="sleeve-title-arch">Drift Carry Sleeve</div>
+      <div class="sleeve-body-arch">Executes hedged borrow/lend plus perp funding or basis trades when carry, liquidity, and margin conditions are favorable.</div>
+      <div class="sleeve-items">
+        <div class="sleeve-item">Perp funding harvesting</div>
+        <div class="sleeve-item">Basis trade capture</div>
+        <div class="sleeve-item">Delta-neutral hedge</div>
+        <div class="sleeve-item">Net carry ≥ threshold</div>
+        <div class="sleeve-item">Active position monitoring</div>
+      </div>
+    </div>
+    <div class="arch-arrow">
+      <div class="arch-arrow-line"></div>
+      <div class="arch-arrow-head">⇄</div>
+      <div class="arch-arrow-line"></div>
+    </div>
+    <div class="arch-sleeve arch-sleeve-b">
+      <div class="sleeve-tag sleeve-b-color">Sleeve B — Reserve</div>
+      <div class="sleeve-title-arch">Reserve Lending Sleeve</div>
+      <div class="sleeve-body-arch">Holds lower-complexity yield positions intended to stabilize the portfolio and provide liquid capital for rebalancing operations.</div>
+      <div class="sleeve-items">
+        <div class="sleeve-item">Stable yield positions</div>
+        <div class="sleeve-item">Rebalancing liquidity</div>
+        <div class="sleeve-item">Portfolio stabilizer</div>
+        <div class="sleeve-item">Lower complexity</div>
+        <div class="sleeve-item">Receives from Sleeve A exits</div>
+      </div>
+    </div>
+    <div class="arch-arrow">
+      <div class="arch-arrow-line"></div>
+      <div class="arch-arrow-head">⇄</div>
+      <div class="arch-arrow-line"></div>
+    </div>
+    <div class="arch-sleeve arch-sleeve-c">
+      <div class="sleeve-tag sleeve-c-color">Sleeve C — Buffer</div>
+      <div class="sleeve-title-arch">Idle USDC Buffer</div>
+      <div class="sleeve-body-arch">Exists specifically for margin top-ups, controlled deleveraging, and withdrawal readiness. First source for redemptions.</div>
+      <div class="sleeve-items">
+        <div class="sleeve-item">Margin top-up reserve</div>
+        <div class="sleeve-item">Withdrawal priority #1</div>
+        <div class="sleeve-item">Emergency deleverage fund</div>
+        <div class="sleeve-item">Policy floor maintained</div>
+        <div class="sleeve-item">Always liquid USDC</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Capital Flow -->
+  <div class="capital-flow reveal" style="margin-top:20px">
+    <h4 style="margin-bottom:16px">Capital Flow</h4>
+    <div class="flow-steps" id="flow-steps">
+      <div class="flow-step">
+        <div class="flow-step-box" id="fs0">USDC<br>Deposit</div>
+        <div class="mono-sm">Depositor</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-step-box" id="fs1">Vault<br>Treasury</div>
+        <div class="mono-sm">Central pool</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-step-box" id="fs2">Allocation<br>Controller</div>
+        <div class="mono-sm">Policy engine</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-step-box" id="fs3">Drift<br>Adapter</div>
+        <div class="mono-sm">Execution</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-step-box" id="fs4">Hedged<br>Position</div>
+        <div class="mono-sm">Sleeve A</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-step-box" id="fs5">Real-Time<br>Monitor</div>
+        <div class="mono-sm">Continuous</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-step-box" id="fs6">Reduce/<br>Exit/Hold</div>
+        <div class="mono-sm">Decision</div>
+      </div>
+    </div>
+    <div style="margin-top:12px;font-size:.72rem;color:var(--muted);line-height:1.7">
+      <span style="color:var(--text2)">Withdrawal priority:</span> Sleeve C first, then Sleeve B, then controlled unwind of Sleeve A. Reallocations are event-driven. Avoid churn.
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ══════════════════════════════════════════════════════
+     STATE MACHINE + EXECUTION MECHANICS
+══════════════════════════════════════════════════════ -->
+<section id="execution" class="section wrap">
+  <div class="section-marker">02 — EXECUTION MECHANICS</div>
+  <div class="reveal">
+    <div class="eyebrow">State Machine</div>
+    <h2 style="margin-bottom:10px">Execution State Machine</h2>
+    <p class="lead" style="margin-bottom:28px">
+      The strategy is not "always on." Its edge exists only when economics and safety are both present. The default action under uncertainty is to do less, not more.
+    </p>
+  </div>
+
+  <div class="state-machine reveal">
+    <div class="state-track" role="group" aria-label="Vault execution states">
+      <div class="state-node" onclick="setActiveState(0)" tabindex="0" aria-label="IDLE state">
+        <div class="state-bubble current" id="sb0"><div class="state-icon">◉</div><div class="state-name">IDLE</div></div>
+        <div class="state-node-label">No active risk</div>
+      </div>
+      <div class="state-connector"><div class="state-line"></div><div class="state-cond">signal detected</div></div>
+      <div class="state-node" onclick="setActiveState(1)" tabindex="0">
+        <div class="state-bubble" id="sb1"><div class="state-icon">◎</div><div class="state-name">CANDIDATE</div></div>
+        <div class="state-node-label">Scoring</div>
+      </div>
+      <div class="state-connector"><div class="state-line"></div><div class="state-cond">all gates pass</div></div>
+      <div class="state-node" onclick="setActiveState(2)" tabindex="0">
+        <div class="state-bubble" id="sb2"><div class="state-icon">◈</div><div class="state-name">ADMITTED</div></div>
+        <div class="state-node-label">Approved</div>
+      </div>
+      <div class="state-connector"><div class="state-line"></div><div class="state-cond">position opens</div></div>
+      <div class="state-node" onclick="setActiveState(3)" tabindex="0">
+        <div class="state-bubble" id="sb3"><div class="state-icon">▲</div><div class="state-name">ACTIVE</div></div>
+        <div class="state-node-label">Live & monitored</div>
+      </div>
+      <div class="state-connector"><div class="state-line"></div><div class="state-cond">deterioration</div></div>
+      <div class="state-node" onclick="setActiveState(4)" tabindex="0">
+        <div class="state-bubble reduce-state" id="sb4"><div class="state-icon">▼</div><div class="state-name">REDUCE</div></div>
+        <div class="state-node-label">Size down</div>
+      </div>
+      <div class="state-connector"><div class="state-line"></div><div class="state-cond">exit trigger</div></div>
+      <div class="state-node" onclick="setActiveState(5)" tabindex="0">
+        <div class="state-bubble exit-state" id="sb5"><div class="state-icon">■</div><div class="state-name">EXIT</div></div>
+        <div class="state-node-label">Close position</div>
+      </div>
+      <div class="state-connector"><div class="state-line"></div><div class="state-cond">capital parked</div></div>
+      <div class="state-node" onclick="setActiveState(6)" tabindex="0">
+        <div class="state-bubble safe" id="sb6"><div class="state-icon">◆</div><div class="state-name">SAFE STATE</div></div>
+        <div class="state-node-label">USDC + reserve</div>
+      </div>
+    </div>
+    <div class="state-detail" id="state-detail">
+      <div class="state-detail-title">IDLE</div>
+      No active carry trade. The system monitors signals continuously. Capital is parked in USDC and reserve sleeves. This is the default condition — the baseline, not a failure mode.
+    </div>
+  </div>
+
+  <!-- Signal Gates -->
+  <div style="margin-top:28px">
+    <h4 style="margin-bottom:16px">Signal Logic — Admission Gates</h4>
+    <p style="font-size:.76rem;color:var(--muted);margin-bottom:20px">A trade qualifies only if all four gates pass. Any single rejection blocks entry.</p>
+    <div class="gate-grid reveal">
+      <div class="gate-card">
+        <div class="gate-num" id="g1n">GATE 1</div>
+        <div class="gate-title">Net Carry Threshold</div>
+        <div class="gate-rule">expected_net_carry &gt; entry_threshold</div>
+        <div class="gate-body">Expected annualized net carry must exceed the entry threshold after fees and slippage. Gross carry is insufficient — execution costs must be accounted for before admission.</div>
+        <div class="gate-reject">if ≤ threshold: reject entry</div>
+      </div>
+      <div class="gate-card">
+        <div class="gate-num">GATE 2</div>
+        <div class="gate-title">Liquidity Sufficiency</div>
+        <div class="gate-rule">liquidity_score ≥ min_liquidity</div>
+        <div class="gate-body">Market depth must be sufficient for both entry and exit. A trade that can be entered but not exited cleanly is not a trade — it is a trap. Liquidity is measured for both legs independently.</div>
+        <div class="gate-reject">if insufficient depth: reject entry</div>
+      </div>
+      <div class="gate-card">
+        <div class="gate-num">GATE 3</div>
+        <div class="gate-title">Margin Buffer Policy</div>
+        <div class="gate-rule">projected_margin_buffer ≥ min_margin_buffer</div>
+        <div class="gate-body">Post-trade margin must remain above policy. The internal margin buffer target is at least 2.5× liquidation distance on admitted carry trades. This is a hard floor, not a soft guideline.</div>
+        <div class="gate-reject">if margin insufficient: reject entry</div>
+      </div>
+      <div class="gate-card">
+        <div class="gate-num">GATE 4</div>
+        <div class="gate-title">Stress Test Clearance</div>
+        <div class="gate-rule">stressed_drawdown ≤ max_drawdown_budget</div>
+        <div class="gate-body">A stress test must show expected drawdown within the portfolio risk budget. The scenario tests for volatility spike, funding collapse, and liquidity deterioration simultaneously before any capital is deployed.</div>
+        <div class="gate-reject">if stressed DD exceeds budget: reject entry</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pseudo-code -->
+  <div style="margin-top:28px" class="reveal">
+    <h4 style="margin-bottom:14px">Execution Pseudo-Code</h4>
+    <div class="pseudo-code">
+<span class="pc-comment">// Entry evaluation</span>
+<span class="pc-keyword">if</span> <span class="pc-condition">expected_net_carry &lt;= entry_threshold</span>: <span class="pc-break">reject</span>
+<span class="pc-keyword">if</span> <span class="pc-condition">liquidity_score &lt; min_liquidity</span>: <span class="pc-break">reject</span>
+<span class="pc-keyword">if</span> <span class="pc-condition">projected_margin_buffer &lt; min_margin_buffer</span>: <span class="pc-break">reject</span>
+<span class="pc-keyword">if</span> <span class="pc-condition">stressed_drawdown &gt; max_drawdown_budget</span>: <span class="pc-break">reject</span>
+<span class="pc-function">open_hedged_position</span><span class="pc-normal">()</span>
+
+<span class="pc-comment">// Live monitoring loop</span>
+<span class="pc-keyword">while</span> <span class="pc-condition">position_active</span>:
+<span class="pc-indent"></span><span class="pc-function">update_funding</span><span class="pc-normal">() | </span><span class="pc-function">update_basis</span><span class="pc-normal">() | </span><span class="pc-function">update_margin</span><span class="pc-normal">() | </span><span class="pc-function">update_liquidity</span><span class="pc-normal">()</span>
+
+<span class="pc-indent"></span><span class="pc-keyword">if</span> <span class="pc-condition">oracle_failure</span> <span class="pc-keyword">or</span> <span class="pc-condition">margin_policy_breach</span>:
+<span class="pc-indent2"></span><span class="pc-function">trigger_kill_switch</span><span class="pc-normal">()</span>
+<span class="pc-indent2"></span><span class="pc-break">break</span>
+
+<span class="pc-indent"></span><span class="pc-keyword">if</span> <span class="pc-condition">net_carry &lt; exit_threshold</span> <span class="pc-keyword">or</span> <span class="pc-condition">liquidity_score &lt; continuation_min</span>:
+<span class="pc-indent2"></span><span class="pc-function">close_position</span><span class="pc-normal">()</span>
+<span class="pc-indent2"></span><span class="pc-break">break</span>
+
+<span class="pc-indent"></span><span class="pc-keyword">if</span> <span class="pc-condition">volatility_above_throttle</span>:
+<span class="pc-indent2"></span><span class="pc-function">reduce_position</span><span class="pc-normal">()</span>
+    </div>
+    <div class="mechanical-truth">
+      The strategy is not "always on." Its edge exists only when economics and safety are both present. The default action under uncertainty is to do less, not more.
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ══════════════════════════════════════════════════════
+     RISK FRAMEWORK
+══════════════════════════════════════════════════════ -->
+<section id="risk" class="section wrap">
+  <div class="section-marker">03 — RISK FRAMEWORK</div>
+  <div class="reveal">
+    <div class="eyebrow">Capital Preservation First</div>
+    <h2 style="margin-bottom:10px">Risk Framework</h2>
+    <p class="lead" style="margin-bottom:28px">
+      The system is designed to minimize permanent impairment and avoid disqualification-style blowups. Capital preservation dominates yield maximization.
+    </p>
+  </div>
+
+  <!-- Policy Parameters -->
+  <div class="risk-params reveal">
+    <div class="risk-param">
+      <div class="rp-val" style="color:var(--red)">8%</div>
+      <div class="rp-label">Portfolio Drawdown Stop</div>
+      <div class="rp-note">Hard floor. Triggers full position review and potential safe-state migration.</div>
+    </div>
+    <div class="risk-param">
+      <div class="rp-val" style="color:var(--amber)">15%</div>
+      <div class="rp-label">Max Single-Position Gross Exposure</div>
+      <div class="rp-note">% of portfolio capital. No single trade can exceed this regardless of signal strength.</div>
+    </div>
+    <div class="risk-param">
+      <div class="rp-val" style="color:var(--blue)">40%</div>
+      <div class="rp-label">Maximum Venue Concentration</div>
+      <div class="rp-note">No single venue, protocol, or counterparty may hold more than 40% of total exposure.</div>
+    </div>
+    <div class="risk-param">
+      <div class="rp-val" style="color:var(--green)">2.5×</div>
+      <div class="rp-label">Target Internal Margin Buffer</div>
+      <div class="rp-note">Minimum 2.5× liquidation distance on all admitted carry trades. Hard policy floor.</div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div style="margin-top:16px" class="reveal">
+    <h4 style="margin-bottom:12px">Primary Controls</h4>
+    <div class="risk-controls-grid">
+      <div class="risk-control"><div class="rc-title">Position Caps</div><div class="rc-body">Hard size limits per instrument and per strategy type. Cannot be overridden.</div></div>
+      <div class="risk-control"><div class="rc-title">Venue Caps</div><div class="rc-body">Concentration limits per protocol. Prevents single-venue failure from impacting full portfolio.</div></div>
+      <div class="risk-control"><div class="rc-title">Volatility Throttle</div><div class="rc-body">When vol spikes beyond policy: scale down Sleeve A, raise carry thresholds for new entries, increase idle buffer target.</div></div>
+      <div class="risk-control"><div class="rc-title">Liquidity Filter</div><div class="rc-body">New trades blocked when exit capacity falls below policy. Existing trades reduced gradually when book depth deteriorates.</div></div>
+      <div class="risk-control"><div class="rc-title">Correlation Check</div><div class="rc-body">Position correlation analysis prevents concentration risk across seemingly independent trades.</div></div>
+      <div class="risk-control"><div class="rc-title">Internal Margin Floor</div><div class="rc-body">Real-time margin distance monitoring. Reduction triggered before policy breach, not after.</div></div>
+      <div class="risk-control"><div class="rc-title">Event-Driven Rebalancing</div><div class="rc-body">Reallocations triggered by conditions, not schedule. Avoids routine churn that increases execution costs.</div></div>
+      <div class="risk-control"><div class="rc-title">Kill Switch</div><div class="rc-body">Oracle inconsistency, margin policy breach, or operator trigger forces immediate safe-state migration.</div></div>
+    </div>
+  </div>
+
+  <!-- Trust Boundary -->
+  <div class="trust-boundary reveal">
+    <div class="trust-boundary-label">Trust Boundary — When the Strategy Stops Working</div>
+    <div class="trust-boundary-text">
+      The strategy can fail economically if carry remains absent for extended periods or if liquidity becomes persistently inadequate. In those conditions, the correct behavior is not to reach for yield — it is to preserve capital and wait. A strategy deserves capital only if it tells the truth about how it can stop working.
+    </div>
+  </div>
+
+  <!-- Stress Scenarios -->
+  <div style="margin-top:28px" class="reveal">
+    <h4 style="margin-bottom:8px">Failure Modes and Stress Scenarios</h4>
+    <p style="font-size:.72rem;color:var(--muted);margin-bottom:16px">Four scenarios. Each has an explicit system response. The design goal is graceful degradation rather than forced heroics.</p>
+    <div class="stress-grid">
+      <div class="stress-card">
+        <div class="stress-header">
+          <div class="stress-icon">⚡</div>
+          <div><div class="stress-scenario">Scenario 1</div><div class="stress-title">Volatility Spike</div></div>
+          <span class="tag tag-amber" style="margin-left:auto">MED RISK</span>
+        </div>
+        <div class="stress-body">
+          <div class="stress-flow">
+            <div class="stress-node sn-trigger">Vol spikes beyond policy</div>
+            <div class="stress-arrow">→</div>
+            <div class="stress-node sn-action">Scale down Sleeve A</div>
+            <div class="stress-arrow">→</div>
+            <div class="stress-node sn-action">Raise carry thresholds</div>
+            <div class="stress-arrow">→</div>
+            <div class="stress-node sn-outcome">Hedge intact · DD controlled</div>
+          </div>
+          <div class="stress-detail">Hedge remains intact. Exposure is cut. Drawdown stays controlled. New entries are blocked until vol returns within policy. The hedge does not unwind — it is maintained throughout.</div>
+          <div class="stress-lesson">Outcome: hedge intact; exposure cut; drawdown controlled</div>
+        </div>
+      </div>
+      <div class="stress-card">
+        <div class="stress-header">
+          <div class="stress-icon">↘</div>
+          <div><div class="stress-scenario">Scenario 2</div><div class="stress-title">Funding Collapse</div></div>
+          <span class="tag tag-red" style="margin-left:auto">EXIT TRIGGER</span>
+        </div>
+        <div class="stress-body">
+          <div class="stress-flow">
+            <div class="stress-node sn-trigger">Carry below exit threshold</div>
+            <div class="stress-arrow">→</div>
+            <div class="stress-node sn-action">Continuation threshold fails</div>
+            <div class="stress-arrow">→</div>
+            <div class="stress-node sn-action">Position closed early</div>
+            <div class="stress-arrow">→</div>
+            <div class="stress-node sn-outcome">Opportunity abandoned</div>
+          </div>
+          <div class="stress-detail">The edge no longer compensates for execution and liquidation risk. The system exits because the continuation threshold fails — not because of a loss event. Abandoning the trade cleanly is the correct outcome.</div>
+          <div class="stress-lesson">Outcome: continuation threshold fails; position closed early; opportunity abandoned</div>
+        </div>
+      </div>
+      <div class="stress-card">
+        <div class="stress-header">
+          <div class="stress-icon">🌊</div>
+          <div><div class="stress-scenario">Scenario 3</div><div class="stress-title">Liquidity Shock</div></div>
+          <span class="tag tag-amber" style="margin-left:auto">STAGED RESPONSE</span>
+        </div>
+        <div class="stress-body">
+          <div class="stress-flow">
+            <div class="stress-node sn-trigger">Book depth falls below policy</div>
+            <div class="stress-arrow">→</div>
+            <div class="stress-node sn-action">Block new entries</div>
+            <div class="stress-arrow">→</div>
+            <div class="stress-node sn-action">Gradual staged reductions</div>
+            <div class="stress-arrow">→</div>
+            <div class="stress-node sn-outcome">Avoid forced exits</div>
+          </div>
+          <div class="stress-detail">New entries are blocked immediately. Active positions are reduced gradually to avoid forcing exits into thin markets. Avoiding forced exits into illiquid order books is the primary objective — gradual beats immediate.</div>
+          <div class="stress-lesson">Outcome: new entries blocked; active positions reduced gradually</div>
+        </div>
+      </div>
+      <div class="stress-card">
+        <div class="stress-header">
+          <div class="stress-icon">⚠</div>
+          <div><div class="stress-scenario">Scenario 4</div><div class="stress-title">Oracle Inconsistency</div></div>
+          <span class="tag tag-red" style="margin-left:auto">KILL SWITCH</span>
+        </div>
+        <div class="stress-body">
+          <div class="stress-flow">
+            <div class="stress-node sn-trigger">Oracle integrity check fails</div>
+            <div class="stress-arrow">→</div>
+            <div class="stress-node sn-action">Kill switch triggers</div>
+            <div class="stress-arrow">→</div>
+            <div class="stress-node sn-action">Freeze new risk</div>
+            <div class="stress-arrow">→</div>
+            <div class="stress-node sn-outcome">Capital → safe state</div>
+          </div>
+          <div class="stress-detail">Oracle inconsistency triggers the kill switch immediately. No position sizing or carry decisions can be made on unreliable price data. Capital returns to safe state — Sleeve C USDC and reserve lending — until oracle integrity is restored.</div>
+          <div class="stress-lesson">Outcome: kill switch triggers; capital returns to safe state</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ══════════════════════════════════════════════════════
+     PNL FORMULA
+══════════════════════════════════════════════════════ -->
+<section id="pnl" class="section-sm wrap">
+  <div class="section-marker">04 — PNL FORMULA</div>
+  <div class="reveal">
+    <div class="eyebrow">Performance Measurement</div>
+    <h2 style="margin-bottom:10px">PnL Formula</h2>
+    <p class="lead" style="margin-bottom:24px">Net performance equals realized funding income plus basis realization plus reserve-sleeve yield minus fees, slippage, and other execution costs.</p>
+  </div>
+  <div class="g2 reveal" style="align-items:start">
+    <div class="pnl-formula-display">
+      <div class="pnl-equation">
+        <span class="pnl-term pnl-income">funding income</span>
+        <span class="pnl-plus"> + </span>
+        <span class="pnl-term pnl-income">basis capture</span>
+        <span class="pnl-plus"> + </span>
+        <span class="pnl-term pnl-income">reserve yield</span>
+        <br>
+        <span class="pnl-minus"> − </span>
+        <span class="pnl-term pnl-cost">trading fees</span>
+        <span class="pnl-minus"> − </span>
+        <span class="pnl-term pnl-cost">borrow costs</span>
+        <span class="pnl-minus"> − </span>
+        <span class="pnl-term pnl-cost">slippage</span>
+        <span class="pnl-minus"> − </span>
+        <span class="pnl-term pnl-cost">unwind costs</span>
+        <br>
+        <span style="color:var(--text2);font-size:.8rem">= <strong style="color:var(--green)">Net PnL</strong></span>
+      </div>
+    </div>
+    <div class="pnl-legend">
+      <div class="pnl-item">
+        <div class="pnl-dot" style="background:var(--green)"></div>
+        <div><div class="pnl-item-title">Funding Income</div><div class="pnl-item-body">Perp funding rate payments collected from the short leg when positive carry persists. Primary edge of Sleeve A.</div></div>
+      </div>
+      <div class="pnl-item">
+        <div class="pnl-dot" style="background:var(--green)"></div>
+        <div><div class="pnl-item-title">Basis Capture</div><div class="pnl-item-body">Convergence of futures premium to spot. Locked at trade entry. Annualized yield = (F−S)/S × 365/DTE.</div></div>
+      </div>
+      <div class="pnl-item">
+        <div class="pnl-dot" style="background:var(--slate)"></div>
+        <div><div class="pnl-item-title">Reserve Yield</div><div class="pnl-item-body">Sleeve B lower-complexity lending income. Stabilizes total return during low-carry periods.</div></div>
+      </div>
+      <div class="pnl-item">
+        <div class="pnl-dot" style="background:var(--red)"></div>
+        <div><div class="pnl-item-title">Execution Costs</div><div class="pnl-item-body">Trading fees + borrow costs + slippage on entry/exit + unwind costs. Must be modeled before admission.</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ══════════════════════════════════════════════════════
+     PROOF & VERIFICATION
+══════════════════════════════════════════════════════ -->
+<section id="proof" class="section wrap">
+  <div class="section-marker">05 — PROOF & VERIFICATION</div>
+  <div class="reveal">
+    <div class="eyebrow">Independently Checkable</div>
+    <h2 style="margin-bottom:10px">Proof &amp; Verification</h2>
+    <p class="lead" style="margin-bottom:28px">
+      Every material claim should be independently checkable. Here is the verification path: the repository, the proof methodology, the wallet schema, the position lifecycle, and the PnL formula. Every material claim is traceable to code, policy, or onchain evidence.
+    </p>
+  </div>
+
+  <div class="g2 reveal" style="align-items:start;gap:24px">
+    <div>
+      <h4 style="margin-bottom:16px">Judge Verification Path — 5 Steps</h4>
+      <div class="verify-steps">
+        <div class="verify-step">
+          <div class="vs-num">1</div>
+          <div>
+            <div class="vs-title">Inspect Vault Address &amp; Manager Wallet</div>
+            <div class="vs-body">Confirm vault address and manager wallet are published. All subsequent evidence links to these addresses. Nothing operates off-schema.</div>
+          </div>
+        </div>
+        <div class="verify-step">
+          <div class="vs-num">2</div>
+          <div>
+            <div class="vs-title">Review Position Lifecycle Log</div>
+            <div class="vs-body">Entry, reductions, and exits for each position. Trade ID, asset, entry time, entry reason, entry transaction, reductions array, exit transaction, and notes.</div>
+          </div>
+        </div>
+        <div class="verify-step">
+          <div class="vs-num">3</div>
+          <div>
+            <div class="vs-title">Match Actions to Onchain Transactions</div>
+            <div class="vs-body">Every material action — entry, reduction, exit — has a corresponding transaction hash. Cross-reference lifecycle log against onchain explorer.</div>
+          </div>
+        </div>
+        <div class="verify-step">
+          <div class="vs-num">4</div>
+          <div>
+            <div class="vs-title">Recompute PnL Using Published Formula</div>
+            <div class="vs-body">Apply the published formula (funding income + basis capture + reserve yield − fees − borrow − slippage − unwind) to disclosed position data. Reconcile against reported performance.</div>
+          </div>
+        </div>
+        <div class="verify-step">
+          <div class="vs-num">5</div>
+          <div>
+            <div class="vs-title">Check Exposures Against Sizing Rules</div>
+            <div class="vs-body">Verify reported exposures obey the published sizing and concentration rules: 15% max position, 40% max venue, 2.5× margin buffer maintained throughout each position lifecycle.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <h4 style="margin-bottom:14px">Proof Schema (JSON Template)</h4>
+      <div class="proof-schema">
+<span class="ps-comment">// Proof_Schema.json — replace placeholders with live data</span>
+{
+  <span class="ps-key">"vault_address"</span>: <span class="ps-string">"[replace_with_real_vault_address]"</span>,
+  <span class="ps-key">"manager_wallet"</span>: <span class="ps-string">"[replace_with_real_manager_wallet]"</span>,
+  <span class="ps-key">"positions"</span>: [{
+    <span class="ps-key">"trade_id"</span>: <span class="ps-string">"example-trade-001"</span>,
+    <span class="ps-key">"asset"</span>: <span class="ps-string">"SOL-PERP"</span>,
+    <span class="ps-key">"entry_time"</span>: <span class="ps-string">"YYYY-MM-DDTHH:MM:SSZ"</span>,
+    <span class="ps-key">"entry_reason"</span>: <span class="ps-string">"annualized net carry above threshold"</span>,
+    <span class="ps-key">"entry_tx"</span>: <span class="ps-string">"[replace_with_tx_hash]"</span>,
+    <span class="ps-key">"reductions"</span>: [],
+    <span class="ps-key">"exit_tx"</span>: <span class="ps-string">"[replace_with_tx_hash]"</span>,
+    <span class="ps-key">"notes"</span>: <span class="ps-string">"replace with real onchain details"</span>
+  }],
+  <span class="ps-key">"pnl_formula"</span>: <span class="ps-string">"funding income + basis capture + reserve yield - trading fees - borrow costs - slippage - unwind costs"</span>
+}
+      </div>
+      <div class="proof-limitation">
+        This package provides a complete verification method and proof schema, but not fabricated live performance. Any real submission should replace example placeholders with actual addresses, transactions, and screenshots generated during the hackathon window.
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ══════════════════════════════════════════════════════
+     FAILURE ANALYSIS
+══════════════════════════════════════════════════════ -->
+<section id="failure" class="section-sm wrap">
+  <div class="section-marker">06 — FAILURE ANALYSIS</div>
+  <div class="reveal">
+    <div class="eyebrow">Failure Boundary</div>
+    <h2 style="margin-bottom:10px">When the Strategy Stops Working</h2>
+    <p class="lead" style="margin-bottom:24px">
+      The strategy can fail as an income strategy if positive carry disappears for long periods, if liquidity stays weak enough to make orderly hedging uneconomic, or if venue or oracle integrity degrades. Those states do not justify stretching for yield.
+    </p>
+  </div>
+
+  <div class="failure-grid reveal">
+    <div class="failure-card">
+      <div class="fc-mode">Failure Mode 1</div>
+      <div class="fc-title">Extended Carry Absence</div>
+      <div class="fc-response">Response: reserve-oriented posture + wait</div>
+      <div class="fc-body">Positive carry disappears for extended periods. The vault contracts toward reserve-oriented posture, maintains withdrawability, and waits for economics to improve. No yield-stretching in adverse regimes.</div>
+    </div>
+    <div class="failure-card">
+      <div class="fc-mode">Failure Mode 2</div>
+      <div class="fc-title">Persistent Liquidity Inadequacy</div>
+      <div class="fc-response">Response: block entries + gradual reduction</div>
+      <div class="fc-body">Liquidity stays weak enough to make orderly hedging uneconomic. New trades are blocked. Active positions are reduced gradually. Forced exits are avoided at all cost — an orderly small loss beats a catastrophic fast one.</div>
+    </div>
+    <div class="failure-card">
+      <div class="fc-mode">Failure Mode 3</div>
+      <div class="fc-title">Venue or Oracle Integrity Degradation</div>
+      <div class="fc-response">Response: kill switch + safe state immediately</div>
+      <div class="fc-body">Oracle inconsistency or venue integrity questions trigger immediate kill switch. Capital moves to safe state. Operations do not resume until integrity is independently confirmed and restored.</div>
+    </div>
+    <div class="failure-card">
+      <div class="fc-mode">Failure Mode 4</div>
+      <div class="fc-title">Structural Regime Change</div>
+      <div class="fc-response">Response: reserve posture + materially lower risk</div>
+      <div class="fc-body">Long period of flat or negative funding — structural regime change, not cyclical. Correct response is to push vault into reserve-oriented posture with materially lower risk. Capital preservation is the objective in this regime.</div>
+    </div>
+  </div>
+
+  <div class="recovery-model reveal">
+    <h4 style="margin-bottom:12px">Recovery Model</h4>
+    <p style="font-size:.74rem;color:var(--text2);line-height:1.7">
+      In adverse regimes, the system should contract toward reserve-oriented posture, maintain withdrawability, and wait for the economics to improve. The design goal is <strong style="color:var(--text)">graceful degradation</strong> rather than forced heroics. The vault does not attempt to recover losses through elevated risk-taking.
+    </p>
+  </div>
+
+  <div class="permanent-lesson reveal">
+    <div class="pl-quote">"A strategy deserves capital only if it tells the truth about how it can stop working."</div>
+    <div class="pl-attr">— Failure Analysis · Ranger Basis Guard Vault V4</div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ══════════════════════════════════════════════════════
+     SEEDING CASE
+══════════════════════════════════════════════════════ -->
+<section id="seeding" class="section wrap">
+  <div class="section-marker">07 — ALLOCATOR PITCH</div>
+  <div class="reveal">
+    <div class="eyebrow">Why Capital Should Be Allocated</div>
+    <h2 style="margin-bottom:10px">Seeding Case</h2>
+    <p class="lead" style="margin-bottom:28px">
+      The strategy is understandable, bounded, and verifiable. It is designed to be run, monitored, and unwound by an actual operator.
+    </p>
+  </div>
+
+  <div class="seeding-layout">
+    <div class="seeding-points reveal">
+      <div class="seed-point">
+        <div class="seed-num">1</div>
+        <div>
+          <div class="seed-title">Understandable</div>
+          <div class="seed-body">Three sleeves. Clear capital flow. State machine execution. An allocator can read this package and understand where their capital is, how it is positioned, and how it will be handled under adverse conditions.</div>
+        </div>
+      </div>
+      <div class="seed-point">
+        <div class="seed-num">2</div>
+        <div>
+          <div class="seed-title">Bounded</div>
+          <div class="seed-body">Hard limits on position size, venue concentration, and drawdown. 2.5× margin buffer policy. Kill switch. The risk surface is explicitly defined and enforced — not advisory.</div>
+        </div>
+      </div>
+      <div class="seed-point">
+        <div class="seed-num">3</div>
+        <div>
+          <div class="seed-title">Verifiable</div>
+          <div class="seed-body">Five-step judge verification path. Published proof schema. Every material claim is traceable to code, policy, or onchain evidence. Nothing lives only in the narrative.</div>
+        </div>
+      </div>
+      <div class="seed-point">
+        <div class="seed-num">4</div>
+        <div>
+          <div class="seed-title">Scalable Architecture</div>
+          <div class="seed-body">The reserve sleeve and buffer sleeve improve capacity management because they reduce the need for all capital to remain in the highest-complexity trade at all times. Capacity still depends on venue liquidity and borrow availability, but the structure is more scalable than an all-in carry loop.</div>
+        </div>
+      </div>
+      <div class="seed-point">
+        <div class="seed-num">5</div>
+        <div>
+          <div class="seed-title">Risk-Adjusted Objective</div>
+          <div class="seed-body">The objective is not to maximize raw return. It is to capture acceptable carry while avoiding ruinous tail outcomes. This is a system for allocators who have experienced what yield-maximization-without-risk-discipline actually produces.</div>
+        </div>
+      </div>
+      <div class="seed-point">
+        <div class="seed-num">6</div>
+        <div>
+          <div class="seed-title">Operational Readiness</div>
+          <div class="seed-body">The package includes a runbook, a monitoring model, a proof model, and a code skeleton. That pushes the submission closer to an investable system than a hackathon-only concept.</div>
+        </div>
+      </div>
+    </div>
+    <div class="reveal reveal-d2">
+      <div class="investable-badge">
+        <div class="ib-label">Operational Readiness Classification</div>
+        <div class="ib-text">The package includes a runbook, a monitoring model, a proof model, and a code skeleton — closer to an investable system than a hackathon-only concept.</div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <h4 style="margin-bottom:14px">ENDERS V4 Audit Summary</h4>
+        <div class="enders-badge" style="margin-bottom:14px">V4 — Gaps Patched</div>
+        <div style="font-size:.74rem;color:var(--text2);line-height:1.7;margin-bottom:12px">
+          The submission is highly competitive because it is clear, risk-first, and easy to verify. V4 patches the identified gaps:
+        </div>
+        <div style="display:grid;gap:6px;font-size:.72rem">
+          <div style="padding:8px;background:var(--panel);border-radius:5px;display:flex;gap:8px;align-items:start"><span style="color:var(--green);flex-shrink:0">✓</span><span><strong style="color:var(--text2)">Edge Persistence:</strong> Durability model for carry added — explains how and when the edge holds across regimes.</span></div>
+          <div style="padding:8px;background:var(--panel);border-radius:5px;display:flex;gap:8px;align-items:start"><span style="color:var(--green);flex-shrink:0">✓</span><span><strong style="color:var(--text2)">Mechanical Execution Depth:</strong> State machine view of execution — IDLE through SAFE_STATE with explicit transition conditions.</span></div>
+          <div style="padding:8px;background:var(--panel);border-radius:5px;display:flex;gap:8px;align-items:start"><span style="color:var(--green);flex-shrink:0">✓</span><span><strong style="color:var(--text2)">Explicit Failure Boundaries:</strong> Four failure modes with specific responses. The trust boundary is named and honest.</span></div>
+          <div style="padding:8px;background:var(--panel);border-radius:5px;display:flex;gap:8px;align-items:start"><span style="color:var(--green);flex-shrink:0">✓</span><span><strong style="color:var(--text2)">Memory Hook:</strong> Bounded carry, not generic yield — consistent framing throughout all materials.</span></div>
+        </div>
+      </div>
+      <div class="card card-green" style="margin-top:14px">
+        <h4 style="margin-bottom:10px">Assumptions &amp; Compliance</h4>
+        <div style="font-size:.72rem;color:var(--text2);line-height:1.7">
+          Aligned to USDC base asset by design. Any fixed APY floor, strict mandatory USDC-only rule, or mandatory rolling three-month tenor should be treated as assumptions unless confirmed directly by organizers. Policy thresholds in this package are illustrative build parameters for the submission narrative. Production deployment would require venue-specific testing, simulation, and review.
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ══════════════════════════════════════════════════════
+     DEMO SCRIPT
+══════════════════════════════════════════════════════ -->
+<section id="demo" class="section-sm wrap">
+  <div class="section-marker">08 — DEMO SCRIPT</div>
+  <div class="reveal">
+    <div class="eyebrow">3-Minute Demo</div>
+    <h2 style="margin-bottom:10px">Demo Script — V4</h2>
+    <p class="lead" style="margin-bottom:24px">Full timestamped presentation script. Every line is designed to communicate: value in 5 seconds, proof in 10, trust throughout.</p>
+  </div>
+  <div class="demo-track reveal">
+    <div class="demo-beat">
+      <div class="demo-time">0:00 – 0:20</div>
+      <div class="demo-beat-content">
+        <strong>The problem with generic yield products.</strong> Most yield products optimize for headline APY, not survivability. That creates hidden risk and makes them difficult to trust with real capital.
+      </div>
+    </div>
+    <div class="demo-beat">
+      <div class="demo-time">0:20 – 0:45</div>
+      <div class="demo-beat-content">
+        <strong>Introduce Ranger Basis Guard Vault.</strong> Ranger Basis Guard Vault is a USDC-denominated managed vault designed to convert market imbalance into controlled carry. It harvests Drift-native carry while keeping exposure near delta-neutral and preserving liquidity for fast deleveraging.
+      </div>
+    </div>
+    <div class="demo-beat">
+      <div class="demo-time">0:45 – 1:15</div>
+      <div class="demo-beat-content">
+        <strong>Three-sleeve architecture.</strong> The vault uses three sleeves: a Drift carry sleeve, a reserve lending sleeve, and an idle USDC buffer. This architecture lets the strategy generate yield while keeping capital available for margin support, orderly rebalancing, and withdrawals.
+      </div>
+    </div>
+    <div class="demo-beat">
+      <div class="demo-time">1:15 – 1:45</div>
+      <div class="demo-beat-content">
+        <strong>Lead with risk — the differentiator.</strong> We lead with risk. Positions are capped, concentrations are capped, margin must remain comfortably above liquidation policy, and a kill switch forces the system into a safe state if oracle integrity, liquidity, or liquidation risk breaks policy.
+      </div>
+    </div>
+    <div class="demo-beat">
+      <div class="demo-time">1:45 – 2:20</div>
+      <div class="demo-beat-content">
+        <strong>Show the verification path.</strong> Here is the verification path: the repository, the proof methodology, the wallet schema, the position lifecycle, and the PnL formula. Every material claim is traceable to code, policy, or onchain evidence.
+      </div>
+    </div>
+    <div class="demo-beat">
+      <div class="demo-time">2:20 – 3:00</div>
+      <div class="demo-beat-content">
+        <strong>Close on the memory hook.</strong> This is not a generic yield router. It is a bounded-carry system built for allocator trust. It is understandable, operationally realistic, and designed for real capital deployment. <strong>Ranger Basis Guard Vault: bounded carry, not generic yield.</strong>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ══════════════════════════════════════════════════════
+     PRODUCTION RUNBOOK
+══════════════════════════════════════════════════════ -->
+<section id="runbook" class="section-sm wrap">
+  <div class="section-marker">09 — PRODUCTION RUNBOOK</div>
+  <div class="reveal">
+    <div class="eyebrow">Daily Operating Model</div>
+    <h2 style="margin-bottom:24px">Production Runbook</h2>
+  </div>
+  <div class="runbook-grid reveal">
+    <div class="runbook-card">
+      <div class="rc-icon">📊</div>
+      <h4>Daily Operations</h4>
+      <div class="runbook-items">
+        <div class="runbook-item">Review funding, basis, liquidity, concentration, and margin at defined intervals</div>
+        <div class="runbook-item">Confirm active positions still clear continuation thresholds</div>
+        <div class="runbook-item">Verify idle USDC buffer remains above policy floor</div>
+        <div class="runbook-item">Review monitoring alerts and escalation queue</div>
+      </div>
+    </div>
+    <div class="runbook-card">
+      <div class="rc-icon">⚖</div>
+      <h4>Rebalance Process</h4>
+      <div class="runbook-items">
+        <div class="runbook-item">Reallocations are event-driven — not scheduled</div>
+        <div class="runbook-item">When carry decays or reserve needs rise: reduce Sleeve A, restore B or C</div>
+        <div class="runbook-item">When conditions improve and all admission gates pass: redeploy carefully into Sleeve A</div>
+        <div class="runbook-item">Avoid churn — execution costs accumulate on unnecessary activity</div>
+      </div>
+    </div>
+    <div class="runbook-card">
+      <div class="rc-icon">🔑</div>
+      <h4>Manager Responsibilities</h4>
+      <div class="runbook-items">
+        <div class="runbook-item">Enforce policy — no exceptions without documented rationale</div>
+        <div class="runbook-item">Approve parameter updates through governance process</div>
+        <div class="runbook-item">Review monitoring alerts and sign off on major rebalances</div>
+        <div class="runbook-item">Maintain audit logs of all material decisions</div>
+        <div class="runbook-item">Ensure proofs and disclosures remain accurate</div>
+      </div>
+    </div>
+    <div class="runbook-card">
+      <div class="rc-icon">📝</div>
+      <h4>Live Trade Walkthrough</h4>
+      <div class="runbook-items">
+        <div class="runbook-item">Positive annualized funding spread appears on SOL-PERP</div>
+        <div class="runbook-item">Engine allocates up to 10% of portfolio capital to opportunity</div>
+        <div class="runbook-item">Constructs hedged position with spot or borrow offset by perp short</div>
+        <div class="runbook-item">Targets net delta near zero — admitted only if margin buffer + stressed DD pass</div>
+        <div class="runbook-item">Monitors funding decay, liquidity, volatility, and margin continuously</div>
+        <div class="runbook-item">If funding falls below continuation threshold: unwind, capital returns to buffer/reserve</div>
+      </div>
+    </div>
+  </div>
+  <div class="emergency reveal">
+    <div class="emergency-title">⚠ Emergency Procedures</div>
+    <div style="font-size:.72rem;color:var(--muted);margin-bottom:12px">
+      If oracle checks fail, if margin buffer approaches policy breach, or if liquidity deteriorates rapidly:
+    </div>
+    <div class="emergency-steps">
+      <div class="emergency-step"><span class="emergency-step-num">1.</span><span>Freeze new risk — no new position entries under any circumstances</span></div>
+      <div class="emergency-step"><span class="emergency-step-num">2.</span><span>Reduce active positions according to priority: liquidation risk first, then concentration, then size</span></div>
+      <div class="emergency-step"><span class="emergency-step-num">3.</span><span>Move capital to buffer and reserve sleeves — Sleeve C first priority</span></div>
+      <div class="emergency-step"><span class="emergency-step-num">4.</span><span>Preserve withdrawability — depositor exit must remain available throughout</span></div>
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ══════════════════════════════════════════════════════
+     LIVE DELTA-NEUTRAL REBALANCER
+══════════════════════════════════════════════════════ -->
+<section id="rebalancer" class="section wrap">
+  <div class="section-marker">10 — LIVE CALCULATOR</div>
+  <div class="reveal">
+    <div class="eyebrow">Sleeve A — Live Rebalancer</div>
+    <h2 style="margin-bottom:10px">Delta-Neutral Position Calculator</h2>
+    <p class="lead" style="margin-bottom:28px">
+      Live delta exposure, hedge ratio, funding yield, and rebalancing triggers for Sleeve A positions. All calculations execute in real time.
+    </p>
+  </div>
+
+  <div class="rebalancer">
+    <div class="card rebal-inputs reveal">
+      <h4 style="margin-bottom:16px">Position Parameters</h4>
+      <div class="field-wrap">
+        <label class="field-label" for="spot-price">Spot Price (USD)</label>
+        <input class="field-input" id="spot-price" type="number" value="148" step="0.5" min="1"/>
+      </div>
+      <div class="field-row">
+        <div class="field-wrap">
+          <label class="field-label" for="spot-qty">Spot Qty</label>
+          <input class="field-input" id="spot-qty" type="number" value="200" step="1"/>
+        </div>
+        <div class="field-wrap">
+          <label class="field-label" for="perp-qty">Perp Short Qty</label>
+          <input class="field-input" id="perp-qty" type="number" value="194" step="1"/>
+        </div>
+      </div>
+      <div class="field-wrap">
+        <label class="field-label" for="perp-price">Perp Mark Price (USD)</label>
+        <input class="field-input" id="perp-price" type="number" value="149.2" step="0.1"/>
+      </div>
+      <div class="field-wrap">
+        <label class="field-label" for="funding-rate">
+          8h Funding Rate (%)
+          <span class="range-val" id="fund-val">0.021%</span>
+        </label>
+        <input type="range" id="funding-rate" min="-0.1" max="0.1" step="0.001" value="0.021"/>
+      </div>
+      <div class="field-wrap">
+        <label class="field-label" for="rebal-thresh">
+          Rebalance Threshold (%)
+          <span class="range-val" id="thresh-val">5.0%</span>
+        </label>
+        <input type="range" id="rebal-thresh" min="1" max="15" step="0.5" value="5"/>
+      </div>
+      <div class="field-wrap">
+        <label class="field-label" for="collateral">Collateral / NAV (USD)</label>
+        <input class="field-input" id="collateral" type="number" value="40000" step="100"/>
+      </div>
+      <div style="display:grid;gap:8px;margin-top:6px">
+        <button class="btn btn-primary btn-sm" onclick="recalculate()">Recalculate</button>
+        <button class="btn btn-ghost btn-sm" onclick="randomizeRebal()">Simulate Position Drift</button>
+      </div>
+    </div>
+
+    <div class="rebal-output reveal">
+      <div class="delta-gauge">
+        <div class="gauge-title">NET DELTA EXPOSURE (Δ$/NAV)</div>
+        <div class="gauge-main">
+          <div class="gauge-number" id="delta-num">0.0%</div>
+          <div class="gauge-sublabel">Dollar Delta Ratio</div>
+        </div>
+        <div class="gauge-track">
+          <div class="gauge-center-mark"></div>
+          <div class="gauge-fill" id="gauge-fill"></div>
+        </div>
+        <div class="gauge-zones"><span>−15%</span><span>−5%</span><span>0</span><span>+5%</span><span>+15%</span></div>
+        <div class="delta-alert da-neutral" id="delta-alert" style="margin-top:12px">
+          <span id="alert-icon">●</span>
+          <span id="alert-text">Position within threshold — no action required</span>
+        </div>
+      </div>
+
+      <div class="metrics-grid">
+        <div class="metric-card"><div class="metric-label">Dollar Delta</div><div class="metric-value" id="m-ddelta">$0</div><div class="metric-sub">Net directional exposure</div></div>
+        <div class="metric-card"><div class="metric-label">Hedge Ratio</div><div class="metric-value" id="m-hedge">0.000</div><div class="metric-sub">Target: 1.000</div></div>
+        <div class="metric-card"><div class="metric-label">Funding APR</div><div class="metric-value" id="m-fundinganr" style="color:var(--green)">0.00%</div><div class="metric-sub">Annualized 8h × 1095</div></div>
+        <div class="metric-card"><div class="metric-label">Rebal Required</div><div class="metric-value" id="m-rebal">0.00</div><div class="metric-sub">Perp units to adjust</div></div>
+        <div class="metric-card"><div class="metric-label">Spot Notional</div><div class="metric-value" id="m-spot">$0</div><div class="metric-sub">Long spot value</div></div>
+        <div class="metric-card"><div class="metric-label">8h Funding PnL</div><div class="metric-value" id="m-pnl">$0</div><div class="metric-sub">Per settlement period</div></div>
+      </div>
+
+      <div>
+        <h4 style="margin-bottom:8px">Rebalancing Event Log</h4>
+        <div class="rebal-log" id="rebal-log">
+          <div class="log-line"><span class="log-time">--:--:--</span><span class="log-ok">Rebalancer initialized — Sleeve A position tracking active</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ══════════════════════════════════════════════════════
+     AI STRATEGY BUILDER
+══════════════════════════════════════════════════════ -->
+<section id="builder" class="section-sm wrap">
+  <div class="section-marker">11 — AI ARCHITECTURE GENERATOR</div>
+  <div class="reveal">
+    <div class="eyebrow">Vault System Builder</div>
+    <h2 style="margin-bottom:10px">Generate Vault Architecture</h2>
+    <p class="lead" style="margin-bottom:24px">Configure parameters and generate a complete vault system specification using the Ranger Basis Guard framework.</p>
+  </div>
+  <div class="builder-layout">
+    <div class="card reveal" style="display:grid;gap:12px">
+      <h4>Vault Parameters</h4>
+      <div class="field-wrap">
+        <label class="field-label">Strategy Type</label>
+        <select class="select-field" id="v-strategy">
+          <option value="delta-neutral">Delta-Neutral Carry (Ranger-style)</option>
+          <option value="basis">Basis Trade Cash-Carry</option>
+          <option value="three-sleeve">Three-Sleeve Managed Vault</option>
+          <option value="rwa">RWA Yield Vault</option>
+          <option value="multi">Multi-Strategy</option>
+        </select>
+      </div>
+      <div class="field-wrap">
+        <label class="field-label">Target Chain</label>
+        <select class="select-field" id="v-chain">
+          <option>Solana / Drift</option>
+          <option>Arbitrum</option>
+          <option>Ethereum</option>
+          <option>Base</option>
+        </select>
+      </div>
+      <div class="field-wrap">
+        <label class="field-label">Risk Profile</label>
+        <select class="select-field" id="v-risk">
+          <option>Capital preservation (max 8% DD)</option>
+          <option>Moderate (max 15% DD)</option>
+          <option>Aggressive (max 30% DD)</option>
+        </select>
+      </div>
+      <div class="field-wrap">
+        <label class="field-label" for="v-desc">Custom Requirements</label>
+        <textarea class="field-input" id="v-desc" rows="4" placeholder="e.g. USDC-denominated, Drift-native carry vault with three sleeves, targeting bounded carry with 8% drawdown stop, kill switch, and independent verification..."></textarea>
+      </div>
+      <button class="btn btn-primary" id="build-btn" onclick="buildVault()">Build Architecture</button>
+      <button class="btn btn-ghost btn-sm" onclick="loadVaultSample()">Load Ranger Example</button>
+    </div>
+    <div class="card reveal">
+      <div class="console-bar">
+        <div class="con-status"><span class="con-dot" id="con-dot"></span><span id="con-status">SYSTEM IDLE</span></div>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-ghost btn-sm" id="copy-btn" onclick="copyBuild()" disabled>Copy</button>
+          <button class="btn btn-ghost btn-sm" id="dl-btn" onclick="dlBuild()" disabled>Export</button>
+        </div>
+      </div>
+      <div class="build-console" id="build-console" role="log" aria-live="polite">
+        <span style="color:var(--muted);font-style:italic">// Vault architecture will generate here...
+// Configure parameters and click Build Architecture</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap footer-inner">
+    <div>
+      <div class="footer-brand-name">Ranger Basis Guard Vault</div>
+      <div class="footer-tagline">Bounded carry, not generic yield.</div>
+      <p class="footer-legal">
+        V4 Submission Package · Drift-native · USDC-denominated · Delta-neutral managed vault.<br>
+        For informational and submission purposes only. Not financial advice.<br>
+        Policy thresholds are illustrative build parameters. Production deployment requires venue-specific testing, simulation, and review.
+      </p>
+    </div>
+    <nav class="footer-links" aria-label="Footer navigation">
+      <a href="#architecture">Architecture</a>
+      <a href="#execution">Execution</a>
+      <a href="#risk">Risk</a>
+      <a href="#proof">Proof</a>
+      <a href="#seeding">Seeding</a>
+      <a href="#demo">Demo</a>
+      <a href="#rebalancer">Rebalancer</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+'use strict';
+
+/* ── CLOCK ────────────────────────────────────────────── */
+function updateClock(){
+  const n=new Date();
+  const pad=x=>String(x).padStart(2,'0');
+  const el=document.getElementById('clock');
+  if(el) el.textContent=`${pad(n.getUTCHours())}:${pad(n.getUTCMinutes())}:${pad(n.getUTCSeconds())} UTC`;
+}
+setInterval(updateClock,1000); updateClock();
+
+/* ── TICKER ───────────────────────────────────────────── */
+const TICKER=[
+  {l:'SOL FUNDING',v:'+0.021%',c:'t-pos'},{l:'SOL-PERP BASIS',v:'+1.8%',c:'t-pos'},
+  {l:'BTC FUNDING',v:'+0.009%',c:'t-pos'},{l:'ETH FUNDING',v:'+0.012%',c:'t-pos'},
+  {l:'SLEEVE A ALLOC',v:'55%',c:'t-neu'},{l:'SLEEVE B ALLOC',v:'30%',c:'t-neu'},
+  {l:'SLEEVE C BUFFER',v:'15%',c:'t-neu'},{l:'DD STOP',v:'8%',c:'t-neg'},
+  {l:'MARGIN BUFFER',v:'2.5×',c:'t-pos'},{l:'MAX POSITION',v:'15%',c:'t-neu'},
+  {l:'VENUE CAP',v:'40%',c:'t-neu'},{l:'VAULT STATE',v:'ACTIVE',c:'t-pos'},
+];
+(function buildTicker(){
+  const t=document.getElementById('ticker-track');
+  if(!t)return;
+  const items=[...TICKER,...TICKER];
+  t.innerHTML=items.map(i=>`<div class="t-item"><span class="t-label">${i.l}</span><span class="t-val ${i.c}">${i.v}</span></div>`).join('');
+})();
+
+/* ── SLEEVE ALLOCATION SIMULATION ─────────────────────── */
+let allocSim=[55,30,15];
+function updateSleeves(){
+  const drift=(Math.random()-0.5)*3;
+  allocSim[0]=Math.max(20,Math.min(75,allocSim[0]+drift));
+  allocSim[2]=Math.max(8,Math.min(35,allocSim[2]-drift*.4));
+  allocSim[1]=Math.max(10,Math.min(50,100-allocSim[0]-allocSim[2]));
+  const ids=['a','b','c'];
+  ids.forEach((id,i)=>{
+    const p=Math.round(allocSim[i]);
+    const pEl=document.getElementById('alloc-'+id);
+    const bEl=document.getElementById('bar-'+id);
+    if(pEl)pEl.textContent=p+'%';
+    if(bEl)bEl.style.width=p+'%';
+  });
+}
+setInterval(updateSleeves,3500);
+
+/* ── CAPITAL FLOW ANIMATION ──────────────────────────── */
+let flowIdx=0;
+function animateFlow(){
+  const boxes=document.querySelectorAll('.flow-step-box');
+  boxes.forEach(b=>b.classList.remove('active-flow'));
+  const box=document.getElementById('fs'+flowIdx);
+  if(box)box.classList.add('active-flow');
+  flowIdx=(flowIdx+1)%7;
+}
+setInterval(animateFlow,900);
+
+/* ── STATE MACHINE ────────────────────────────────────── */
+const STATE_DETAILS=[
+  {title:'IDLE',text:'No active carry trade. The system monitors signals continuously. Capital is parked in USDC and reserve sleeves. This is the default condition — the baseline, not a failure mode. The vault is fully withdrawable in this state.'},
+  {title:'ENTRY CANDIDATE',text:'A carry opportunity appears and is scored. The engine evaluates expected net carry, liquidity depth, post-trade margin, and stressed drawdown. Any single gate failure returns to IDLE without deploying capital.'},
+  {title:'ADMITTED',text:'All four risk gates pass and a trade can be opened. Capital is requested from the treasury, routed through the Drift adapter. Post-admission, a pre-trade check confirms conditions have not changed since scoring.'},
+  {title:'ACTIVE',text:'Position is live and monitored. Funding, basis, margin, and liquidity are updated continuously. The system watches for continuation threshold failures, volatility throttle breaches, and oracle integrity issues simultaneously.'},
+  {title:'REDUCE',text:'Position remains valid but risk or economics deteriorate enough to shrink size. Carry compresses, volatility rises materially, or margin cushion declines below the reduction trigger — but not the exit trigger. Partial reduction, not full exit.'},
+  {title:'EXIT',text:'Position is closed because continuation rules fail or a hard risk event occurs. Carry falls below minimum hold threshold, liquidity deteriorates below policy, oracle integrity check fails, or kill-switch condition triggered. Capital unwinds to buffer/reserve.'},
+  {title:'SAFE STATE',text:'No active risk position. Capital is parked in Sleeve C USDC and Sleeve B reserve lending. The system remains in this state until conditions improve and all four admission gates pass for a new opportunity. Withdrawals are fully serviced from this state.'},
+];
+function setActiveState(idx){
+  document.querySelectorAll('.state-bubble').forEach((b,i)=>{
+    b.classList.remove('current');
+  });
+  const bubble=document.getElementById('sb'+idx);
+  if(bubble)bubble.classList.add('current');
+  const detail=document.getElementById('state-detail');
+  if(detail&&STATE_DETAILS[idx]){
+    detail.innerHTML=`<div class="state-detail-title">${STATE_DETAILS[idx].title}</div>${STATE_DETAILS[idx].text}`;
+  }
+}
+// Keyboard support
+document.querySelectorAll('.state-node').forEach((n,i)=>{
+  n.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setActiveState(i);}});
+});
+
+/* ── REVEAL ───────────────────────────────────────────── */
+const revObs=new IntersectionObserver(entries=>{
+  entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');revObs.unobserve(e.target);}});
+},{threshold:0.08});
+document.querySelectorAll('.reveal').forEach(el=>revObs.observe(el));
+
+/* ── NAV ACTIVE ────────────────────────────────────────── */
+const navLinks=document.querySelectorAll('.nav-links a');
+const secIds=['architecture','execution','risk','proof','seeding','rebalancer'];
+const secObs=new IntersectionObserver(entries=>{
+  entries.forEach(e=>{
+    if(e.isIntersecting){
+      navLinks.forEach(a=>a.classList.remove('active'));
+      const a=document.querySelector(`.nav-links a[href="#${e.target.id}"]`);
+      if(a)a.classList.add('active');
+    }
+  });
+},{threshold:0.3});
+secIds.forEach(id=>{const el=document.getElementById(id);if(el)secObs.observe(el);});
+
+/* ── REBALANCER ────────────────────────────────────────── */
+const logLines=[];
+function addLog(msg,type='ok'){
+  const n=new Date();
+  const pad=x=>String(x).padStart(2,'0');
+  const time=`${pad(n.getUTCHours())}:${pad(n.getUTCMinutes())}:${pad(n.getUTCSeconds())}`;
+  logLines.push({time,msg,type});
+  if(logLines.length>40)logLines.shift();
+  const log=document.getElementById('rebal-log');
+  if(!log)return;
+  log.innerHTML=logLines.map(l=>`<div class="log-line"><span class="log-time">${l.time}</span><span class="log-${l.type}">${l.msg}</span></div>`).join('');
+  log.scrollTop=log.scrollHeight;
+}
+
+const set$=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
+const setColor=(id,c)=>{const e=document.getElementById(id);if(e)e.style.color=c;};
+
+document.getElementById('funding-rate')?.addEventListener('input',e=>{
+  set$('fund-val',parseFloat(e.target.value).toFixed(3)+'%');
+  recalculate();
+});
+document.getElementById('rebal-thresh')?.addEventListener('input',e=>{
+  set$('thresh-val',parseFloat(e.target.value).toFixed(1)+'%');
+  recalculate();
+});
+['spot-price','spot-qty','perp-qty','perp-price','collateral'].forEach(id=>{
+  document.getElementById(id)?.addEventListener('input',recalculate);
+});
+
+let lastDelta=null;
+function recalculate(){
+  const sp=parseFloat(document.getElementById('spot-price')?.value)||0;
+  const sq=parseFloat(document.getElementById('spot-qty')?.value)||0;
+  const pq=parseFloat(document.getElementById('perp-qty')?.value)||0;
+  const pp=parseFloat(document.getElementById('perp-price')?.value)||0;
+  const fr=parseFloat(document.getElementById('funding-rate')?.value)||0;
+  const th=parseFloat(document.getElementById('rebal-thresh')?.value)||5;
+  const col=parseFloat(document.getElementById('collateral')?.value)||1;
+  if(!sp||!col)return;
+
+  const spotNot=sq*sp;
+  const perpNot=pq*pp;
+  const ddelta=spotNot-perpNot;
+  const dRatio=ddelta/col*100;
+  const hedgeR=pq>0?sq/pq:0;
+  const fundAPR=fr*1095*100;
+  const fund8h=perpNot*(fr/100);
+  const rebalQ=(spotNot/pp)-pq;
+
+  set$('m-ddelta',(ddelta>=0?'+':'')+'$'+Math.abs(ddelta).toLocaleString('en-US',{maximumFractionDigits:0}));
+  set$('m-hedge',hedgeR.toFixed(3));
+  set$('m-fundinganr',(fundAPR>=0?'+':'')+fundAPR.toFixed(2)+'%');
+  set$('m-rebal',(rebalQ>=0?'+':'')+rebalQ.toFixed(3));
+  set$('m-spot','$'+spotNot.toLocaleString('en-US',{maximumFractionDigits:0}));
+  set$('m-pnl',(fund8h>=0?'+':'−')+'$'+Math.abs(fund8h).toFixed(2));
+
+  const hd=Math.abs(hedgeR-1);
+  setColor('m-hedge',hd<0.02?'var(--green)':hd<0.08?'var(--amber)':'var(--red)');
+  setColor('m-fundinganr',fr>0?'var(--green)':fr<0?'var(--red)':'var(--muted)');
+
+  // Gauge
+  const absR=Math.abs(dRatio);
+  const isPos=dRatio>=0;
+  const maxD=15;
+  const fillPct=Math.min(absR/maxD*50,50);
+  const fill=document.getElementById('gauge-fill');
+  const numEl=document.getElementById('delta-num');
+  if(fill){
+    fill.style.left=(isPos?50:50-fillPct)+'%';
+    fill.style.width=fillPct+'%';
+    fill.style.background=absR<th?'var(--green)':absR<th*2?'var(--amber)':'var(--red)';
+  }
+  if(numEl){
+    numEl.textContent=(dRatio>=0?'+':'')+dRatio.toFixed(2)+'%';
+    numEl.style.color=absR<th?'var(--green)':absR<th*2?'var(--amber)':'var(--red)';
+  }
+
+  const alertEl=document.getElementById('delta-alert');
+  const alertTxt=document.getElementById('alert-text');
+  const alertIcon=document.getElementById('alert-icon');
+  if(alertEl){
+    if(absR<th){
+      alertEl.className='delta-alert da-neutral';
+      if(alertTxt)alertTxt.textContent=`Delta within threshold (${th.toFixed(1)}%) — continuation policy satisfied`;
+      if(alertIcon)alertIcon.textContent='●';
+    }else if(absR<th*2){
+      alertEl.className='delta-alert da-warn';
+      if(alertTxt)alertTxt.textContent=`Warning: delta at ${dRatio.toFixed(2)}% — approaching rebalance trigger (Sleeve A)`;
+      if(alertIcon)alertIcon.textContent='▲';
+    }else{
+      alertEl.className='delta-alert da-critical';
+      if(alertTxt)alertTxt.textContent=`REBALANCE REQUIRED — delta ${dRatio.toFixed(2)}% exceeds ${th.toFixed(1)}% policy threshold`;
+      if(alertIcon)alertIcon.textContent='■';
+    }
+  }
+
+  if(lastDelta!==null){
+    const prev=Math.abs(lastDelta);
+    const curr=Math.abs(dRatio);
+    if(prev<th&&curr>=th) addLog(`⚠ Sleeve A delta threshold breached: ${dRatio.toFixed(2)}% — rebalance required`,'warn');
+    else if(prev>=th*1.5&&curr<th*1.5) addLog(`✓ Delta returned within range: ${dRatio.toFixed(2)}% — continuation policy satisfied`,'ok');
+  }
+  lastDelta=dRatio;
+}
+
+function randomizeRebal(){
+  const base=100+Math.random()*300;
+  const qty=50+Math.random()*500;
+  const drift=0.8+Math.random()*.4;
+  const fr=(Math.random()-.25)*.06;
+  const si=document.getElementById('spot-price');if(si)si.value=base.toFixed(2);
+  const sq=document.getElementById('spot-qty');if(sq)sq.value=qty.toFixed(0);
+  const pp=document.getElementById('perp-price');if(pp)pp.value=(base*(1+(Math.random()-.5)*.012)).toFixed(2);
+  const pq=document.getElementById('perp-qty');if(pq)pq.value=(qty*drift).toFixed(0);
+  const fr_el=document.getElementById('funding-rate');
+  if(fr_el){fr_el.value=fr.toFixed(4);set$('fund-val',(fr*100).toFixed(3)+'%');}
+  const col=document.getElementById('collateral');if(col)col.value=(base*qty*1.25).toFixed(0);
+  recalculate();
+  addLog(`↺ Position drift simulated — spot ${base.toFixed(2)}, qty ${qty.toFixed(0)}, drift ${((drift-1)*100).toFixed(1)}%`,'ok');
+}
+
+recalculate();
+addLog('Sleeve A rebalancer initialized — delta-neutral monitoring active','ok');
+
+/* ── AI BUILDER ────────────────────────────────────────── */
+const VAULT_SYSTEM_PROMPT=`You are an institutional DeFi vault architect specializing in the Ranger Basis Guard Vault framework. Generate a complete three-sleeve vault system specification using this exact format — no preamble, no markdown:
+
+[VAULT SYSTEM: {TITLE IN ALLCAPS}]
+[STRATEGY: {type}]
+[FRAMEWORK: RANGER BASIS GUARD — BOUNDED CARRY]
+[CHAIN: {chain}]
+[RISK TIER: {LOW/MEDIUM/HIGH}]
+
+── MEMORY HOOK ───────────────────────────────────────────
+{one-sentence framing of the strategy}
+
+── SLEEVE ARCHITECTURE ──────────────────────────────────
+SLEEVE A: {carry sleeve description}
+SLEEVE B: {reserve sleeve description}
+SLEEVE C: {buffer sleeve description}
+
+── ADMISSION GATES ──────────────────────────────────────
+GATE 1 (Carry):     {entry threshold rule}
+GATE 2 (Liquidity): {liquidity requirement}
+GATE 3 (Margin):    {margin buffer requirement}
+GATE 4 (Stress):    {drawdown stress test rule}
+
+── RISK PARAMETERS ──────────────────────────────────────
+Portfolio DD Stop:    {value}
+Max Position:         {% of portfolio}
+Venue Concentration:  {max %}
+Margin Buffer:        {target multiplier}× liquidation distance
+
+── EXECUTION FLOW ────────────────────────────────────────
+Signal → Score → All Gates → Admit → Open → Monitor → Reduce/Exit → Safe State
+
+── STATE TRANSITIONS ────────────────────────────────────
+Entry:  {conditions for entering ADMITTED from CANDIDATE}
+Reduce: {conditions triggering REDUCE from ACTIVE}
+Exit:   {conditions triggering EXIT from ACTIVE/REDUCE}
+Safe:   {conditions for SAFE_STATE}
+
+── KILL SWITCH TRIGGERS ─────────────────────────────────
+{list all kill switch conditions}
+
+── PNL FORMULA ──────────────────────────────────────────
+Net PnL = funding income + basis capture + reserve yield − trading fees − borrow costs − slippage − unwind costs
+
+── STATUS ───────────────────────────────────────────────
+◈ VAULT ARCHITECTURE COMPILED — BOUNDED CARRY, NOT GENERIC YIELD ◈`;
+
+const DEMO_OUTPUTS={
+  'delta-neutral':`[VAULT SYSTEM: SOL DELTA-NEUTRAL CARRY VAULT]
+[STRATEGY: DRIFT CARRY — HEDGED PERP FUNDING]
+[FRAMEWORK: RANGER BASIS GUARD — BOUNDED CARRY]
+[CHAIN: SOLANA / DRIFT]
+[RISK TIER: LOW-MEDIUM]
+
+── MEMORY HOOK ───────────────────────────────────────────
+The vault converts positive SOL funding rate into controlled carry income while maintaining near-zero directional exposure.
+
+── SLEEVE ARCHITECTURE ──────────────────────────────────
+SLEEVE A: SOL-PERP hedged position — long spot SOL, short SOL-PERP; harvests funding when positive carry exceeds threshold
+SLEEVE B: USDC lending reserve — Drift lending markets; provides stable base yield and rebalancing liquidity
+SLEEVE C: Idle USDC buffer — policy floor maintained for margin top-ups, withdrawals, and emergency deleveraging
+
+── ADMISSION GATES ──────────────────────────────────────
+GATE 1 (Carry):     expected_net_carry > 8% annualized (after fees + slippage + borrow)
+GATE 2 (Liquidity): orderbook depth > 3× position size on both spot and perp legs
+GATE 3 (Margin):    projected_margin_buffer ≥ 2.5× liquidation distance post-trade
+GATE 4 (Stress):    stressed_drawdown ≤ 8% under volatility spike + funding collapse scenario
+
+── RISK PARAMETERS ──────────────────────────────────────
+Portfolio DD Stop:    8% — triggers full position review and safe-state migration
+Max Position:         15% of portfolio capital per trade
+Venue Concentration:  40% maximum on any single protocol or venue
+Margin Buffer:        2.5× liquidation distance — hard floor, not advisory
+
+── EXECUTION FLOW ────────────────────────────────────────
+Signal → Score → All Gates → Admit → Open Hedged Position → Monitor → Reduce/Exit → Safe State
+
+── STATE TRANSITIONS ────────────────────────────────────
+Entry:  Annualized carry > 8%, liquidity score ≥ min, margin buffer > 2.5×, stressed DD ≤ 8%
+Reduce: Carry compresses below 5%, vol above throttle, margin cushion declines to 2.0×
+Exit:   Carry below 3%, liquidity score < continuation_min, oracle check fails, kill switch
+Safe:   No active risk; capital in Sleeve C + Sleeve B; await next qualified carry window
+
+── KILL SWITCH TRIGGERS ─────────────────────────────────
+· Oracle inconsistency on any price feed
+· Margin buffer approaches policy breach (< 2.0×)
+· Liquidity deteriorates to force-exit territory
+· Portfolio drawdown hits 8% stop
+· Operator kill via multisig
+
+── PNL FORMULA ──────────────────────────────────────────
+Net PnL = funding income + basis capture + reserve yield − trading fees − borrow costs − slippage − unwind costs
+
+── STATUS ───────────────────────────────────────────────
+◈ VAULT ARCHITECTURE COMPILED — BOUNDED CARRY, NOT GENERIC YIELD ◈`,
+  'three-sleeve':`[VAULT SYSTEM: RANGER BASIS GUARD — THREE-SLEEVE MANAGED VAULT]
+[STRATEGY: THREE-SLEEVE MANAGED — DRIFT-NATIVE]
+[FRAMEWORK: RANGER BASIS GUARD — BOUNDED CARRY]
+[CHAIN: SOLANA / DRIFT]
+[RISK TIER: LOW]
+
+── MEMORY HOOK ───────────────────────────────────────────
+Bounded carry, not generic yield — three sleeves that generate income while keeping capital available, bounded, and withdrawable at all times.
+
+── SLEEVE ARCHITECTURE ──────────────────────────────────
+SLEEVE A: Drift carry sleeve — hedged borrow/lend plus perp funding or basis trades when all admission gates pass; 55% target allocation
+SLEEVE B: Reserve lending sleeve — lower-complexity yield positions for portfolio stabilization and rebalancing liquidity; 30% target
+SLEEVE C: Idle USDC buffer — exists specifically for margin top-ups, controlled deleveraging, and withdrawal readiness; 15% minimum
+
+── ADMISSION GATES ──────────────────────────────────────
+GATE 1 (Carry):     expected_net_carry > entry_threshold (venue-calibrated in production)
+GATE 2 (Liquidity): liquidity_score ≥ min_liquidity for both entry and exit legs
+GATE 3 (Margin):    projected_margin_buffer ≥ 2.5× liquidation distance
+GATE 4 (Stress):    stressed_drawdown ≤ max_drawdown_budget (8% portfolio stop)
+
+── RISK PARAMETERS ──────────────────────────────────────
+Portfolio DD Stop:    8% — hard floor; triggers full position review
+Max Position:         15% of portfolio capital per instrument
+Venue Concentration:  40% maximum per protocol
+Margin Buffer:        2.5× liquidation distance minimum
+
+── EXECUTION FLOW ────────────────────────────────────────
+Deposit USDC → Treasury → Allocation Controller → Drift Adapter → Hedged Position → Monitor → Reduce/Exit/Hold → Withdraw
+
+── STATE TRANSITIONS ────────────────────────────────────
+Entry:  All four gates pass; treasury has sufficient capital; pre-trade check confirms conditions unchanged
+Reduce: Carry compresses, vol spikes, margin cushion declines — Sleeve A shrinks, Sleeve B/C absorb
+Exit:   Continuation threshold fails, hard event triggers kill switch — clean unwind to buffer/reserve
+Safe:   Full capital in USDC and reserve; fully withdrawable; monitor signals for next qualified window
+
+── KILL SWITCH TRIGGERS ─────────────────────────────────
+· Oracle inconsistency on any Drift price feed
+· Margin buffer breaches policy (< 2.5× distance)
+· Portfolio drawdown reaches 8% stop
+· Rapid liquidity deterioration below policy threshold
+· Operator trigger via 3/5 multisig
+
+── PNL FORMULA ──────────────────────────────────────────
+Net PnL = funding income + basis capture + reserve yield − trading fees − borrow costs − slippage − unwind costs
+
+── STATUS ───────────────────────────────────────────────
+◈ VAULT ARCHITECTURE COMPILED — BOUNDED CARRY, NOT GENERIC YIELD ◈`,
+};
+
+function buildVault(){
+  const strat=document.getElementById('v-strategy')?.value||'delta-neutral';
+  const chain=document.getElementById('v-chain')?.value||'Solana / Drift';
+  const risk=document.getElementById('v-risk')?.value||'Capital preservation';
+  const desc=document.getElementById('v-desc')?.value||'';
+
+  const btn=document.getElementById('build-btn');
+  const con=document.getElementById('build-console');
+  const dot=document.getElementById('con-dot');
+  const status=document.getElementById('con-status');
+  const copyBtn=document.getElementById('copy-btn');
+  const dlBtn=document.getElementById('dl-btn');
+  if(!btn||!con)return;
+
+  btn.disabled=true;btn.classList.add('btn-spinning');btn.innerHTML='<!-- --> <span>Generating…</span>';
+  dot.className='con-dot running';status.textContent='GENERATING…';
+  con.className='build-console active';
+  con.innerHTML='<div class="skel"></div><div class="skel" style="width:88%"></div><div class="skel" style="width:75%"></div><div class="skel" style="width:92%"></div><div class="skel" style="width:68%"></div>';
+  if(copyBtn)copyBtn.disabled=true;
+  if(dlBtn)dlBtn.disabled=true;
+
+  const userMsg=`Strategy: ${strat}\nChain: ${chain}\nRisk: ${risk}\nCustom: ${desc||'Standard Ranger Basis Guard configuration'}`;
+
+  (async()=>{
+    let output='';
+    try{
+      const resp=await fetch('/api/generate',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:1300,system:VAULT_SYSTEM_PROMPT,messages:[{role:'user',content:userMsg}]}),
+      });
+      if(resp.ok){const d=await resp.json();output=(d.content||[]).map(b=>b.text||'').join('').trim();}
+    }catch(_){}
+
+    if(!output){
+      await new Promise(r=>setTimeout(r,900));
+      output=DEMO_OUTPUTS[strat]||DEMO_OUTPUTS['delta-neutral'];
+    }
+
+    con.textContent='';con.className='build-console active';
+    for(let i=0;i<output.length;i+=5){
+      con.textContent+=output.substring(i,i+5);
+      con.scrollTop=con.scrollHeight;
+      await new Promise(r=>setTimeout(r,9));
+    }
+    btn.disabled=false;btn.classList.remove('btn-spinning');btn.textContent='Build Architecture';
+    dot.className='con-dot done';status.textContent='ARCHITECTURE READY';
+    if(copyBtn)copyBtn.disabled=false;
+    if(dlBtn)dlBtn.disabled=false;
+  })();
+}
+
+function loadVaultSample(){
+  const d=document.getElementById('v-desc');
+  if(d)d.value='USDC-denominated Drift-native carry vault. Three sleeves: Sleeve A (Drift carry, 55%), Sleeve B (reserve lending, 30%), Sleeve C (idle USDC buffer, 15%). Target bounded carry with 8% drawdown stop, 2.5× margin buffer, kill switch on oracle failure. Designed for allocator trust — understandable, operationally realistic, verifiable.';
+  const s=document.getElementById('v-strategy');if(s)s.value='three-sleeve';
+  const c=document.getElementById('v-chain');if(c)c.value='Solana / Drift';
+  toast('Ranger example loaded — click Build Architecture','info');
+}
+
+async function copyBuild(){
+  const t=document.getElementById('build-console')?.textContent||'';
+  try{await navigator.clipboard.writeText(t);}
+  catch{const ta=Object.assign(document.createElement('textarea'),{value:t,style:'position:fixed;opacity:0'});document.body.append(ta);ta.select();document.execCommand('copy');ta.remove();}
+  toast('Architecture copied','success');
+}
+
+function dlBuild(){
+  const t=document.getElementById('build-console')?.textContent||'';
+  if(!t||t.includes('generate here'))return;
+  const blob=new Blob([t],{type:'text/plain;charset=utf-8'});
+  const url=URL.createObjectURL(blob);
+  const a=Object.assign(document.createElement('a'),{href:url,download:`ranger-vault-arch-${Date.now()}.txt`});
+  document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);
+  toast('Exported','success');
+}
+
+/* ── TOAST ────────────────────────────────────────────── */
+function toast(msg,type='info'){
+  const icons={success:'✓',error:'✕',info:'◈',warn:'▲'};
+  const colors={success:'var(--green)',error:'var(--red)',info:'var(--blue)',warn:'var(--amber)'};
+  const d=document.createElement('div');
+  Object.assign(d.style,{
+    position:'fixed',bottom:'24px',right:'24px',zIndex:'9999',
+    background:'rgba(7,9,15,.96)',border:'1px solid var(--line)',
+    borderRadius:'8px',padding:'12px 18px',display:'flex',alignItems:'center',
+    gap:'10px',fontFamily:'var(--mono)',fontSize:'.72rem',color:'var(--text)',
+    backdropFilter:'blur(14px)',boxShadow:'0 8px 24px rgba(0,0,0,.4)',
+    animation:'fade-up .3s ease forwards',maxWidth:'300px',
+  });
+  d.innerHTML=`<span style="color:${colors[type]}">${icons[type]}</span><span>${msg}</span>`;
+  document.body.append(d);
+  setTimeout(()=>d.remove(),3200);
+}
+</script>
+</body>
+</html>

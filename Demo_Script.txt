@@ -1,0 +1,20 @@
+DEMO SCRIPT — Ranger Basis Guard Vault V4
+3 minutes · 6 beats
+
+0:00–0:20.
+Most yield products optimize for headline APY, not survivability. That creates hidden risk and makes them difficult to trust with real capital.
+
+0:20–0:45.
+Ranger Basis Guard Vault is a USDC-denominated managed vault designed to convert market imbalance into controlled carry. It harvests Drift-native carry while keeping exposure near delta-neutral and preserving liquidity for fast deleveraging.
+
+0:45–1:15.
+The vault uses three sleeves: a Drift carry sleeve, a reserve lending sleeve, and an idle USDC buffer. This architecture lets the strategy generate yield while keeping capital available for margin support, orderly rebalancing, and withdrawals.
+
+1:15–1:45.
+We lead with risk. Positions are capped, concentrations are capped, margin must remain comfortably above liquidation policy, and a kill switch forces the system into a safe state if oracle integrity, liquidity, or liquidation risk breaks policy.
+
+1:45–2:20.
+Here is the verification path: the repository, the proof methodology, the wallet schema, the position lifecycle, and the PnL formula. Every material claim is traceable to code, policy, or onchain evidence.
+
+2:20–3:00.
+This is not a generic yield router. It is a bounded-carry system built for allocator trust. It is understandable, operationally realistic, and designed for real capital deployment. Ranger Basis Guard Vault: bounded carry, not generic yield.

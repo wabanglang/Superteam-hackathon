@@ -1,0 +1,17 @@
+{
+  "vault_address": "replace_with_real_vault_address",
+  "manager_wallet": "replace_with_real_manager_wallet",
+  "positions": [
+    {
+      "trade_id": "example-trade-001",
+      "asset": "SOL-PERP",
+      "entry_time": "YYYY-MM-DDTHH:MM:SSZ",
+      "entry_reason": "annualized net carry above threshold",
+      "entry_tx": "replace_with_tx_hash",
+      "reductions": [],
+      "exit_tx": "replace_with_tx_hash",
+      "notes": "replace with real onchain details"
+    }
+  ],
+  "pnl_formula": "funding income + basis capture + reserve yield - trading fees - borrow costs - slippage - unwind costs"
+}

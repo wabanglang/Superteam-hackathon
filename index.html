@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="theme-color" content="#03040a"/>
+<title>Vault Intelligence — Master Index</title>
+<meta name="description" content="Unified vault strategy platform: Vault Intelligence reference, Ranger Basis Guard Vault V4, and Verification Proof Package."/>
+<style>
+/* ═══════════════════════════════════════════════════════
+   UNIFIED VAULT — Master Index
+   Cross-browser · Zero deps · System fonts
+═══════════════════════════════════════════════════════ */
+:root{
+  --bg:        #03040a;
+  --bg2:       #07090f;
+  --bg3:       #0c0f18;
+  --bg4:       #111520;
+  --line:      rgba(255,255,255,.08);
+  --line2:     rgba(255,255,255,.04);
+  --panel:     rgba(255,255,255,.04);
+  --panel2:    rgba(255,255,255,.07);
+  --text:      #dce4f5;
+  --text2:     #9aa6c4;
+  --muted:     #5d6a88;
+  --muted2:    #373f55;
+  --green:     #00d4a8;
+  --green-dim: rgba(0,212,168,.10);
+  --amber:     #f0b429;
+  --amber-dim: rgba(240,180,41,.10);
+  --red:       #ff4f6a;
+  --red-dim:   rgba(255,79,106,.10);
+  --blue:      #4fb8ff;
+  --blue-dim:  rgba(79,184,255,.10);
+  --violet:    #a78bfa;
+  --mono: ui-monospace,'Cascadia Code','Cascadia Mono','SF Mono','Consolas',
+          'Liberation Mono','Ubuntu Mono','Courier New',monospace;
+  --sans: -apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue',
+          Ubuntu,Cantarell,Arial,sans-serif;
+  --radius: 8px;
+  --max: 1100px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%}
+body{
+  background:var(--bg);color:var(--text);
+  font-family:var(--sans);font-size:.9rem;line-height:1.6;
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+  -webkit-tap-highlight-color:transparent;
+}
+::selection{background:rgba(0,212,168,.22);color:#fff}
+:focus-visible{outline:2px solid var(--green);outline-offset:3px;border-radius:3px}
+:focus:not(:focus-visible){outline:none}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit;cursor:pointer;border:none;background:none;-webkit-appearance:none;appearance:none}
+
+/* ── LAYOUT ───────────────────────────────────────────── */
+.wrap{width:min(var(--max),calc(100% - 32px));margin:0 auto}
+.section{padding:72px 0}
+
+/* ── SCANLINE ─────────────────────────────────────────── */
+body::before{
+  content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,0,0,.05) 3px,rgba(0,0,0,.05) 4px);
+  opacity:.4;
+}
+
+/* ── GRID BG ──────────────────────────────────────────── */
+.grid-bg{
+  position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background-image:linear-gradient(rgba(0,212,168,.025) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(0,212,168,.025) 1px,transparent 1px);
+  background-size:60px 60px;
+  mask-image:radial-gradient(ellipse 80% 80% at 50% 40%,black,transparent);
+  -webkit-mask-image:radial-gradient(ellipse 80% 80% at 50% 40%,black,transparent);
+}
+
+/* ── HEADER ───────────────────────────────────────────── */
+header{
+  position:sticky;top:0;z-index:100;
+  background:rgba(3,4,10,.94);
+  -webkit-backdrop-filter:blur(16px);
+  backdrop-filter:blur(16px);
+  border-bottom:1px solid var(--line);
+}
+.nav{
+  min-height:54px;display:-webkit-flex;display:flex;
+  -webkit-align-items:center;align-items:center;
+  -webkit-justify-content:space-between;justify-content:space-between;
+  gap:20px;
+}
+.brand{
+  font-family:var(--mono);font-size:.78rem;font-weight:700;
+  letter-spacing:.14em;text-transform:uppercase;color:var(--text);
+  display:-webkit-inline-flex;display:inline-flex;
+  -webkit-align-items:center;align-items:center;gap:10px;
+}
+.brand-mark{
+  width:28px;height:28px;border-radius:7px;flex-shrink:0;
+  background:linear-gradient(135deg,var(--green) 0%,var(--blue) 60%,var(--violet) 100%);
+  display:grid;place-items:center;
+  font-size:.64rem;font-weight:700;color:#000;letter-spacing:.04em;
+}
+.nav-links{
+  display:-webkit-flex;display:flex;
+  -webkit-align-items:center;align-items:center;gap:4px;
+}
+.nav-link{
+  font-family:var(--mono);font-size:.64rem;font-weight:400;
+  letter-spacing:.09em;text-transform:uppercase;
+  padding:6px 10px;border-radius:var(--radius);
+  color:var(--muted);transition:color .2s,background .2s;
+}
+.nav-link:hover,.nav-link:focus-visible{color:var(--green);background:var(--green-dim)}
+.nav-utc{
+  font-family:var(--mono);font-size:.6rem;color:var(--muted2);
+  display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;gap:6px;
+}
+.live-pip{
+  width:5px;height:5px;border-radius:50%;background:var(--green);
+  box-shadow:0 0 6px var(--green);animation:pip 2s ease infinite;flex-shrink:0;
+}
+
+/* ── HERO ─────────────────────────────────────────────── */
+#hero{padding:80px 0 64px;position:relative;text-align:center}
+.hero-eyebrow{
+  display:-webkit-inline-flex;display:inline-flex;
+  -webkit-align-items:center;align-items:center;gap:8px;
+  padding:7px 14px;border-radius:999px;margin-bottom:22px;
+  background:var(--green-dim);border:1px solid rgba(0,212,168,.22);
+  font-family:var(--mono);font-size:.64rem;color:var(--green);
+  letter-spacing:.1em;text-transform:uppercase;
+}
+.hero-eyebrow::before{content:'◈';opacity:.7}
+h1{
+  font-size:clamp(2rem,5.5vw,4rem);font-weight:700;
+  line-height:.92;letter-spacing:-.02em;margin-bottom:18px;
+}
+h1 .accent{color:var(--green)}
+.hero-lead{
+  font-size:1rem;color:var(--text2);line-height:1.75;
+  max-width:540px;margin:0 auto 32px;
+}
+.hero-stats{
+  display:-webkit-inline-flex;display:inline-flex;
+  border:1px solid var(--line);border-radius:10px;overflow:hidden;
+  margin:0 auto;
+}
+.hero-stat{
+  padding:14px 22px;border-right:1px solid var(--line);
+  background:var(--bg2);text-align:center;
+}
+.hero-stat:last-child{border-right:none}
+.hs-val{
+  font-family:var(--mono);font-size:1.15rem;font-weight:700;
+  color:var(--text);line-height:1;display:block;
+}
+.hs-label{
+  font-family:var(--mono);font-size:.54rem;color:var(--muted);
+  letter-spacing:.1em;text-transform:uppercase;margin-top:4px;display:block;
+}
+
+/* ── PROJECT CARDS ────────────────────────────────────── */
+.projects{display:grid;gap:18px;position:relative;z-index:1}
+.project-card{
+  background:var(--bg2);border:1px solid var(--line);border-radius:14px;
+  overflow:hidden;transition:border-color .25s,box-shadow .25s;
+}
+.project-card:hover{
+  border-color:rgba(0,212,168,.2);
+  box-shadow:0 0 48px rgba(0,212,168,.05);
+}
+.pc-accent{height:3px;width:100%}
+.pc-body{padding:26px 26px 22px}
+.pc-header{
+  display:-webkit-flex;display:flex;
+  -webkit-align-items:flex-start;align-items:flex-start;
+  -webkit-justify-content:space-between;justify-content:space-between;
+  gap:14px;margin-bottom:12px;
+}
+.pc-icon{
+  width:44px;height:44px;border-radius:10px;flex-shrink:0;
+  display:grid;place-items:center;font-size:1.3rem;
+  border:1px solid var(--line);background:var(--bg3);
+}
+.pc-meta{flex:1;min-width:0}
+.pc-number{
+  font-family:var(--mono);font-size:.56rem;color:var(--muted2);
+  letter-spacing:.14em;text-transform:uppercase;margin-bottom:4px;
+}
+.pc-title{
+  font-size:1.1rem;font-weight:700;letter-spacing:-.01em;
+  margin-bottom:3px;
+}
+.pc-subtitle{
+  font-family:var(--mono);font-size:.64rem;color:var(--muted);
+  letter-spacing:.06em;
+}
+.pc-desc{
+  font-size:.82rem;color:var(--text2);line-height:1.72;
+  margin-bottom:18px;
+}
+.pc-features{
+  display:-webkit-flex;display:flex;flex-wrap:wrap;gap:6px;
+  margin-bottom:20px;
+}
+.pc-tag{
+  padding:3px 9px;border-radius:4px;
+  font-family:var(--mono);font-size:.56rem;font-weight:500;
+  letter-spacing:.07em;text-transform:uppercase;
+  background:var(--panel);border:1px solid var(--line2);color:var(--muted);
+  transition:background .2s,border-color .2s,color .2s;
+}
+.pc-actions{
+  display:-webkit-flex;display:flex;
+  -webkit-align-items:center;align-items:center;
+  gap:10px;flex-wrap:wrap;
+}
+
+/* ── BUTTONS ──────────────────────────────────────────── */
+.btn{
+  display:-webkit-inline-flex;display:inline-flex;
+  -webkit-align-items:center;align-items:center;
+  -webkit-justify-content:justify-content:center;justify-content:center;
+  gap:6px;min-height:40px;padding:0 18px;border-radius:var(--radius);
+  font-family:var(--sans);font-size:.76rem;font-weight:600;cursor:pointer;
+  border:1px solid var(--line);background:transparent;color:var(--text);
+  transition:all .2s;white-space:nowrap;text-decoration:none;
+}
+.btn:hover{transform:translateY(-1px);text-decoration:none}
+.btn-primary{
+  background:var(--green);border-color:var(--green);color:#000;
+  box-shadow:0 0 20px rgba(0,212,168,.25);
+}
+.btn-primary:hover{background:#1aedb4;box-shadow:0 0 32px rgba(0,212,168,.4)}
+.btn-ghost{background:var(--panel);border-color:var(--line)}
+.btn-ghost:hover{background:var(--panel2)}
+.btn-sm{min-height:34px;padding:0 13px;font-size:.7rem}
+
+/* ── DOCS SECTION ─────────────────────────────────────── */
+.docs-grid{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:10px;
+}
+.doc-link{
+  display:-webkit-flex;display:flex;
+  -webkit-align-items:center;align-items:center;gap:9px;
+  padding:10px 12px;border:1px solid var(--line2);border-radius:var(--radius);
+  background:var(--panel);font-family:var(--mono);font-size:.64rem;
+  color:var(--muted);transition:all .2s;text-decoration:none;
+  word-break:break-word;
+}
+.doc-link:hover,.doc-link:focus-visible{
+  border-color:rgba(0,212,168,.2);background:var(--green-dim);color:var(--green);
+  text-decoration:none;
+}
+.doc-icon{font-size:.8rem;flex-shrink:0}
+.doc-name{overflow:hidden;text-overflow:ellipsis}
+
+/* ── DIVIDER ──────────────────────────────────────────── */
+hr.divider{border:none;border-top:1px solid var(--line);margin:0}
+.section-marker{
+  font-family:var(--mono);font-size:.56rem;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--muted2);margin-bottom:8px;
+  display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;gap:10px;
+}
+.section-marker::after{content:'';-webkit-flex:1;flex:1;height:1px;background:var(--line2)}
+
+/* ── FOOTER ───────────────────────────────────────────── */
+footer{border-top:1px solid var(--line);padding:28px 0 44px;margin-top:60px}
+.footer-inner{
+  display:-webkit-flex;display:flex;
+  -webkit-justify-content:space-between;justify-content:space-between;
+  -webkit-align-items:flex-start;align-items:flex-start;
+  gap:20px;flex-wrap:wrap;
+}
+.footer-brand{font-family:var(--mono);font-size:.72rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;margin-bottom:4px}
+.footer-sub{font-family:var(--mono);font-size:.58rem;color:var(--green);margin-bottom:10px}
+.footer-legal{font-family:var(--mono);font-size:.56rem;color:var(--muted2);line-height:1.7}
+.footer-links{
+  display:-webkit-flex;display:flex;flex-wrap:wrap;
+  gap:12px;-webkit-align-items:center;align-items:center;
+}
+.footer-links a{
+  font-family:var(--mono);font-size:.62rem;color:var(--muted);
+  letter-spacing:.07em;text-transform:uppercase;transition:color .2s;
+}
+.footer-links a:hover{color:var(--green)}
+
+/* ── REVEAL ───────────────────────────────────────────── */
+.reveal{opacity:0;transform:translateY(16px);transition:opacity .6s ease,transform .6s ease}
+.reveal.in{opacity:1;transform:none}
+
+/* ── ANIMATIONS ───────────────────────────────────────── */
+@keyframes pip{0%,100%{opacity:1;box-shadow:0 0 6px var(--green)}50%{opacity:.3;box-shadow:none}}
+@keyframes fade-up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* ── PRINT ────────────────────────────────────────────── */
+@media print{
+  body{background:#fff!important;color:#000!important}
+  header,.grid-bg,body::before{display:none!important}
+  .project-card{border:1px solid #ccc!important;background:#f9f9f9!important;box-shadow:none!important}
+  .btn{display:none!important}
+  .doc-link{color:#333!important;border:1px solid #ccc!important;background:#f5f5f5!important}
+  h1{font-size:1.8rem!important}
+  @page{margin:18mm 14mm;size:A4}
+}
+
+/* ── RESPONSIVE ───────────────────────────────────────── */
+@media(max-width:760px){
+  .nav-links{display:none}
+  h1{font-size:2rem}
+  .docs-grid{grid-template-columns:1fr 1fr}
+  .hero-stats{display:grid;grid-template-columns:1fr 1fr;width:100%}
+  .hero-stat{border-right:none;border-bottom:1px solid var(--line)}
+  .hero-stat:nth-child(odd){border-right:1px solid var(--line)}
+  .hero-stat:last-child,:nth-last-child(-n+2){border-bottom:none}
+  .pc-body{padding:18px}
+  .pc-header{flex-wrap:wrap}
+  .footer-inner{flex-direction:column;gap:14px}
+}
+@media(max-width:480px){
+  .wrap{width:calc(100% - 22px)}
+  .docs-grid{grid-template-columns:1fr}
+  .hero-stats{grid-template-columns:1fr 1fr}
+  h1{font-size:1.75rem}
+  .pc-actions{flex-direction:column}
+  .pc-actions .btn{width:100%;justify-content:center}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+  .reveal{opacity:1!important;transform:none!important}
+  html{scroll-behavior:auto}
+}
+@media(forced-colors:active){
+  .btn-primary{forced-color-adjust:none}
+  .project-card{border:2px solid ButtonText!important}
+}
+</style>
+</head>
+<body>
+
+<div class="grid-bg" aria-hidden="true"></div>
+
+<header>
+  <div class="wrap nav">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">VI</div>
+      VAULT INTELLIGENCE
+    </div>
+    <nav class="nav-links" aria-label="Primary navigation">
+      <a class="nav-link" href="#tools">Tools</a>
+      <a class="nav-link" href="#docs">Docs</a>
+      <a class="nav-link" href="vault-intelligence.html">Strategy Ref</a>
+      <a class="nav-link" href="ranger-basis-guard-vault.html">Vault V4</a>
+      <a class="nav-link" href="ranger-verification-package.html">Verify</a>
+    </nav>
+    <div class="nav-utc">
+      <span class="live-pip" aria-hidden="true"></span>
+      <span id="clock" aria-label="Current time UTC">--:--:-- UTC</span>
+    </div>
+  </div>
+</header>
+
+<main>
+
+<!-- HERO -->
+<section id="hero" class="wrap" aria-labelledby="hero-h1">
+  <div class="hero-eyebrow" aria-label="Package description">Unified Vault Platform · V4 · Cross-Browser</div>
+  <h1 id="hero-h1">Institutional-Grade<br><span class="accent">Vault Intelligence</span></h1>
+  <p class="hero-lead">
+    Three production tools in one package — strategy reference, V4 vault platform, and gov-grade verification system. Delta-neutral, basis trades, RWA, AI-driven, and novel structures.
+  </p>
+  <div class="hero-stats" role="list" aria-label="Package summary">
+    <div class="hero-stat" role="listitem">
+      <span class="hs-val">3</span>
+      <span class="hs-label">Tools</span>
+    </div>
+    <div class="hero-stat" role="listitem">
+      <span class="hs-val">12</span>
+      <span class="hs-label">Source Docs</span>
+    </div>
+    <div class="hero-stat" role="listitem">
+      <span class="hs-val" style="color:var(--green)">0</span>
+      <span class="hs-label">Ext. Deps</span>
+    </div>
+    <div class="hero-stat" role="listitem">
+      <span class="hs-val" style="color:var(--amber)">8%</span>
+      <span class="hs-label">DD Stop</span>
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- TOOLS -->
+<section id="tools" class="section wrap" aria-labelledby="tools-h2">
+  <div class="section-marker">01 — TOOLS</div>
+  <div style="margin-bottom:28px" class="reveal">
+    <h2 id="tools-h2" style="font-size:clamp(1.4rem,3vw,2rem);font-weight:700;letter-spacing:-.015em;margin-bottom:8px">
+      Three Tools. One Platform.
+    </h2>
+    <p style="font-size:.88rem;color:var(--text2);line-height:1.72;max-width:560px">
+      Open each tool directly in your browser. All files are self-contained — no server, no build step, no internet required after download.
+    </p>
+  </div>
+
+  <div class="projects">
+
+    <!-- Tool 1 -->
+    <article class="project-card reveal" aria-labelledby="tool1-title">
+      <div class="pc-accent" style="background:linear-gradient(90deg,var(--green),var(--blue))" aria-hidden="true"></div>
+      <div class="pc-body">
+        <div class="pc-header">
+          <div class="pc-icon" aria-hidden="true" style="border-color:rgba(0,212,168,.2);background:var(--green-dim)">◈</div>
+          <div class="pc-meta">
+            <div class="pc-number">Tool 01</div>
+            <h3 class="pc-title" id="tool1-title">Vault Intelligence</h3>
+            <div class="pc-subtitle">Production Strategy Reference &amp; Calculator</div>
+          </div>
+        </div>
+        <p class="pc-desc">
+          Institutional-grade reference covering all five production vault architectures. Live delta-neutral rebalancer with real math, AI strategy architecture builder, risk comparison matrix, and eight production formula cards.
+        </p>
+        <div class="pc-features" aria-label="Features">
+          <span class="pc-tag" style="color:var(--green);border-color:rgba(0,212,168,.2);background:var(--green-dim)">Delta-Neutral</span>
+          <span class="pc-tag" style="color:var(--amber);border-color:rgba(240,180,41,.2);background:var(--amber-dim)">Basis Trade</span>
+          <span class="pc-tag" style="color:var(--blue);border-color:rgba(79,184,255,.2);background:var(--blue-dim)">RWA</span>
+          <span class="pc-tag" style="color:var(--violet);border-color:rgba(167,139,250,.2);background:rgba(167,139,250,.1)">AI-Driven</span>
+          <span class="pc-tag">Live Rebalancer</span>
+          <span class="pc-tag">8 Formulas</span>
+          <span class="pc-tag">Risk Matrix</span>
+        </div>
+        <div class="pc-actions">
+          <a href="vault-intelligence.html" class="btn btn-primary" aria-label="Open Vault Intelligence tool">
+            Open Tool →
+          </a>
+          <a href="vault-intelligence.html" class="btn btn-ghost btn-sm" target="_blank" rel="noopener" aria-label="Open Vault Intelligence in new tab">
+            New Tab
+          </a>
+        </div>
+      </div>
+    </article>
+
+    <!-- Tool 2 -->
+    <article class="project-card reveal" aria-labelledby="tool2-title">
+      <div class="pc-accent" style="background:linear-gradient(90deg,var(--amber),var(--green))" aria-hidden="true"></div>
+      <div class="pc-body">
+        <div class="pc-header">
+          <div class="pc-icon" aria-hidden="true" style="border-color:rgba(240,180,41,.22);background:var(--amber-dim)">▲</div>
+          <div class="pc-meta">
+            <div class="pc-number">Tool 02</div>
+            <h3 class="pc-title" id="tool2-title">Ranger Basis Guard Vault</h3>
+            <div class="pc-subtitle">V4 Bounty Submission Platform · Drift-Native</div>
+          </div>
+        </div>
+        <p class="pc-desc">
+          Full institutional vault strategy platform for the V4 submission. Three-sleeve architecture, animated 7-state execution machine, four admission gates, stress scenarios, PnL formula display, live rebalancer, and AI vault architecture builder. <em style="color:var(--green)">Bounded carry, not generic yield.</em>
+        </p>
+        <div class="pc-features" aria-label="Features">
+          <span class="pc-tag" style="color:var(--amber);border-color:rgba(240,180,41,.2);background:var(--amber-dim)">Three-Sleeve</span>
+          <span class="pc-tag" style="color:var(--green);border-color:rgba(0,212,168,.2);background:var(--green-dim)">State Machine</span>
+          <span class="pc-tag">Risk Framework</span>
+          <span class="pc-tag">Demo Script</span>
+          <span class="pc-tag">Seeding Case</span>
+          <span class="pc-tag">ENDERS V4</span>
+          <span class="pc-tag">Live Rebalancer</span>
+        </div>
+        <div class="pc-actions">
+          <a href="ranger-basis-guard-vault.html" class="btn btn-primary" aria-label="Open Ranger Basis Guard Vault">
+            Open Tool →
+          </a>
+          <a href="ranger-basis-guard-vault.html" class="btn btn-ghost btn-sm" target="_blank" rel="noopener" aria-label="Open in new tab">
+            New Tab
+          </a>
+        </div>
+      </div>
+    </article>
+
+    <!-- Tool 3 -->
+    <article class="project-card reveal" aria-labelledby="tool3-title">
+      <div class="pc-accent" style="background:linear-gradient(90deg,var(--blue),var(--violet))" aria-hidden="true"></div>
+      <div class="pc-body">
+        <div class="pc-header">
+          <div class="pc-icon" aria-hidden="true" style="border-color:rgba(79,184,255,.22);background:var(--blue-dim)">◆</div>
+          <div class="pc-meta">
+            <div class="pc-number">Tool 03</div>
+            <h3 class="pc-title" id="tool3-title">Verification Proof Package</h3>
+            <div class="pc-subtitle">Gov-Grade · Offline · Deterministic</div>
+          </div>
+        </div>
+        <p class="pc-desc">
+          Fully offline, deterministic verification and proof-package builder. Demo and Submission modes, 9-check validation pipeline, FNV-32a content hashing, tamper-evident integrity chain, audit trail, and export to HTML / JSON / print PDF. Blocks export if placeholder data is present in submission mode.
+        </p>
+        <div class="pc-features" aria-label="Features">
+          <span class="pc-tag" style="color:var(--green);border-color:rgba(0,212,168,.2);background:var(--green-dim)">No Fabrication</span>
+          <span class="pc-tag" style="color:var(--blue);border-color:rgba(79,184,255,.2);background:var(--blue-dim)">Offline-First</span>
+          <span class="pc-tag">Integrity Hash</span>
+          <span class="pc-tag">Audit Trail</span>
+          <span class="pc-tag">HTML Export</span>
+          <span class="pc-tag">JSON Export</span>
+          <span class="pc-tag">Print-Safe</span>
+        </div>
+        <div class="pc-actions">
+          <a href="ranger-verification-package.html" class="btn btn-primary" aria-label="Open Verification Proof Package">
+            Open Tool →
+          </a>
+          <a href="ranger-verification-package.html" class="btn btn-ghost btn-sm" target="_blank" rel="noopener" aria-label="Open in new tab">
+            New Tab
+          </a>
+        </div>
+      </div>
+    </article>
+
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- DOCS -->
+<section id="docs" class="section wrap" aria-labelledby="docs-h2">
+  <div class="section-marker">02 — SOURCE DOCUMENTS</div>
+  <div style="margin-bottom:22px" class="reveal">
+    <h2 id="docs-h2" style="font-size:clamp(1.3rem,2.5vw,1.8rem);font-weight:700;letter-spacing:-.015em;margin-bottom:8px">
+      Strategy Document Library
+    </h2>
+    <p style="font-size:.82rem;color:var(--text2);line-height:1.7;max-width:500px">
+      All 12 V4 source documents. Every material claim in the platform traces back to one of these files.
+    </p>
+  </div>
+  <div class="docs-grid reveal">
+    <a class="doc-link" href="Strategy_Deep_Spec.md" aria-label="Strategy Deep Spec document">
+      <span class="doc-icon" aria-hidden="true">◈</span>
+      <span class="doc-name">Strategy_Deep_Spec.md</span>
+    </a>
+    <a class="doc-link" href="Execution_Mechanics.md" aria-label="Execution Mechanics document">
+      <span class="doc-icon" aria-hidden="true">◈</span>
+      <span class="doc-name">Execution_Mechanics.md</span>
+    </a>
+    <a class="doc-link" href="Risk_Framework.md" aria-label="Risk Framework document">
+      <span class="doc-icon" aria-hidden="true">◈</span>
+      <span class="doc-name">Risk_Framework.md</span>
+    </a>
+    <a class="doc-link" href="Failure_Analysis.md" aria-label="Failure Analysis document">
+      <span class="doc-icon" aria-hidden="true">◈</span>
+      <span class="doc-name">Failure_Analysis.md</span>
+    </a>
+    <a class="doc-link" href="Proof_and_Verification.md" aria-label="Proof and Verification document">
+      <span class="doc-icon" aria-hidden="true">◈</span>
+      <span class="doc-name">Proof_and_Verification.md</span>
+    </a>
+    <a class="doc-link" href="Proof_Schema.json" aria-label="Proof Schema JSON">
+      <span class="doc-icon" aria-hidden="true">◉</span>
+      <span class="doc-name">Proof_Schema.json</span>
+    </a>
+    <a class="doc-link" href="Production_Runbook.md" aria-label="Production Runbook document">
+      <span class="doc-icon" aria-hidden="true">◈</span>
+      <span class="doc-name">Production_Runbook.md</span>
+    </a>
+    <a class="doc-link" href="Demo_Script.txt" aria-label="Demo Script">
+      <span class="doc-icon" aria-hidden="true">▶</span>
+      <span class="doc-name">Demo_Script.txt</span>
+    </a>
+    <a class="doc-link" href="Seeding_Case.md" aria-label="Seeding Case document">
+      <span class="doc-icon" aria-hidden="true">◈</span>
+      <span class="doc-name">Seeding_Case.md</span>
+    </a>
+    <a class="doc-link" href="ENDERS_Audit.txt" aria-label="ENDERS Audit document">
+      <span class="doc-icon" aria-hidden="true">◆</span>
+      <span class="doc-name">ENDERS_Audit.txt</span>
+    </a>
+    <a class="doc-link" href="Assumptions_and_Compliance.md" aria-label="Assumptions and Compliance document">
+      <span class="doc-icon" aria-hidden="true">◈</span>
+      <span class="doc-name">Assumptions_and_Compliance.md</span>
+    </a>
+    <a class="doc-link" href="DEPLOY.md" aria-label="Deploy guide">
+      <span class="doc-icon" aria-hidden="true">◎</span>
+      <span class="doc-name">DEPLOY.md</span>
+    </a>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ABOUT -->
+<section class="section wrap" aria-labelledby="about-h2">
+  <div class="section-marker">03 — PLATFORM NOTES</div>
+  <div class="reveal" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start">
+    <div style="background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:20px">
+      <h3 style="font-family:var(--mono);font-size:.7rem;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--text2);margin-bottom:14px">Cross-Browser Compatibility</h3>
+      <div style="display:grid;gap:6px;font-family:var(--mono);font-size:.64rem;color:var(--muted);line-height:1.65">
+        <div style="display:flex;gap:7px;align-items:center"><span style="color:var(--green)">✓</span> System-native fonts — no Google Fonts, no network needed</div>
+        <div style="display:flex;gap:7px;align-items:center"><span style="color:var(--green)">✓</span> -webkit-backdrop-filter + solid fallback for Firefox</div>
+        <div style="display:flex;gap:7px;align-items:center"><span style="color:var(--green)">✓</span> -webkit-appearance:none on all form elements</div>
+        <div style="display:flex;gap:7px;align-items:center"><span style="color:var(--green)">✓</span> Full range input cross-browser styling</div>
+        <div style="display:flex;gap:7px;align-items:center"><span style="color:var(--green)">✓</span> -webkit-font-smoothing + -moz-osx-font-smoothing</div>
+        <div style="display:flex;gap:7px;align-items:center"><span style="color:var(--green)">✓</span> Chrome autofill yellow override</div>
+        <div style="display:flex;gap:7px;align-items:center"><span style="color:var(--green)">✓</span> iOS tap highlight removed</div>
+        <div style="display:flex;gap:7px;align-items:center"><span style="color:var(--green)">✓</span> Firefox ::-moz-focus-inner reset</div>
+        <div style="display:flex;gap:7px;align-items:center"><span style="color:var(--green)">✓</span> prefers-reduced-motion · forced-colors</div>
+        <div style="display:flex;gap:7px;align-items:center"><span style="color:var(--green)">✓</span> Print-safe A4 CSS layouts on all three tools</div>
+      </div>
+    </div>
+    <div style="background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:20px">
+      <h3 style="font-family:var(--mono);font-size:.7rem;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--text2);margin-bottom:14px">Deploy Options</h3>
+      <div style="display:grid;gap:8px;font-size:.76rem;color:var(--text2);line-height:1.7">
+        <div style="padding:10px;background:var(--panel);border-radius:6px;border-left:2px solid var(--green)">
+          <strong style="color:var(--text);display:block;margin-bottom:3px">Netlify Drop</strong>
+          Drag this folder to <span style="font-family:var(--mono);color:var(--green)">netlify.com/drop</span> — live in 30 seconds. All links between tools work automatically.
+        </div>
+        <div style="padding:10px;background:var(--panel);border-radius:6px;border-left:2px solid var(--amber)">
+          <strong style="color:var(--text);display:block;margin-bottom:3px">Local / Offline</strong>
+          Open <span style="font-family:var(--mono);color:var(--amber)">index.html</span> directly in any browser. All three tools link from this page. Full functionality without any server.
+        </div>
+        <div style="padding:10px;background:var(--panel);border-radius:6px;border-left:2px solid var(--blue)">
+          <strong style="color:var(--text);display:block;margin-bottom:3px">AI Builder</strong>
+          Set <span style="font-family:var(--mono);color:var(--blue)">ANTHROPIC_API_KEY</span> in Netlify env vars to enable live AI generation. Without it, all tools use full deterministic demo fallbacks.
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap footer-inner">
+    <div>
+      <div class="footer-brand">Vault Intelligence</div>
+      <div class="footer-sub">Bounded carry, not generic yield.</div>
+      <p class="footer-legal">
+        Ranger Basis Guard Vault · V4 Unified Package · Cross-browser edition<br>
+        Zero external dependencies · Offline-first · WCAG AA · Print-safe<br>
+        For informational purposes only. Not financial advice. Verify all parameters independently.
+      </p>
+    </div>
+    <nav class="footer-links" aria-label="Footer navigation">
+      <a href="vault-intelligence.html">Strategy Ref</a>
+      <a href="ranger-basis-guard-vault.html">Vault V4</a>
+      <a href="ranger-verification-package.html">Verify</a>
+      <a href="#docs">Docs</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+'use strict';
+
+/* Clock */
+function tick(){
+  const n=new Date(),p=x=>String(x).padStart(2,'0');
+  const el=document.getElementById('clock');
+  if(el) el.textContent=`${p(n.getUTCHours())}:${p(n.getUTCMinutes())}:${p(n.getUTCSeconds())} UTC`;
+}
+setInterval(tick,1000); tick();
+
+/* Reveal */
+const obs=new IntersectionObserver(entries=>{
+  entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');obs.unobserve(e.target);}});
+},{threshold:0.08});
+document.querySelectorAll('.reveal').forEach(el=>obs.observe(el));
+</script>
+</body>
+</html>
